@@ -98,8 +98,12 @@ public class JavaBytecodeCompiler
     }
 
     public CompilationResult compile(JavaFile file) {
+        container = null;
+        containerName = null;
         run(file);
-        return null;
+        byte[] bytecode = container.toByteArray();
+        GeneratedClass mainClass = new GeneratedClass(containerName, bytecode);
+        return new CompilationResult(mainClass, List.of());
     }
 
     private Object run(Object node) {
@@ -157,11 +161,42 @@ public class JavaBytecodeCompiler
     // region statement / declaration stubs
 
     private Object javaFile(JavaFile node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        for (TypeDeclaration decl : node.type_declarations()) {
+            run(decl);
+        }
+        return null;
     }
 
     private Object typeDeclaration(TypeDeclaration node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        String internalName = node.name().name();
+        this.containerName = internalName;
+
+        container = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        container.visit(V1_8, ACC_PUBLIC, containerName, null, "java/lang/Object", null);
+
+        isClassMember = true;
+        boolean hasConstructor = false;
+
+        for (Declaration decl : node.declarations()) {
+            if (decl instanceof ConstructorDeclaration)
+                hasConstructor = true;
+            run(decl);
+        }
+
+        isClassMember = false;
+
+        if (!hasConstructor) {
+            MethodVisitor init = container.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(ALOAD, 0);
+            init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(RETURN);
+            init.visitMaxs(-1, -1);
+            init.visitEnd();
+        }
+
+        container.visitEnd();
+        return null;
     }
 
     private Object block(Block node) {
@@ -169,15 +204,37 @@ public class JavaBytecodeCompiler
     }
 
     private Object stVar(StVar node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        if (!isClassMember)
+            return null;
+
+        for (VarDeclarator declarator : node.declarators()) {
+            int access = ACC_PUBLIC;
+
+            for (Modifier mod : node.modifiers()) {
+                if (mod instanceof Keyword kw) {
+                    switch (kw) {
+                        case _public    -> access = ACC_PUBLIC;
+                        case _private   -> access = ACC_PRIVATE;
+                        case _protected -> access = ACC_PROTECTED;
+                        case _static    -> access |= ACC_STATIC;
+                        case _final     -> access |= ACC_FINAL;
+                    }
+                }
+            }
+
+            String name = declarator.id().name().name();
+            String desc = fieldDescriptor(node.type());
+            container.visitField(access, name, desc, null, null).visitEnd();
+        }
+        return null;
     }
 
     private Object methodDeclaration(MethodDeclaration node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        return null;
     }
 
     private Object constructorDeclaration(ConstructorDeclaration node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        return null;
     }
 
     private Object stIf(StIf node) {
