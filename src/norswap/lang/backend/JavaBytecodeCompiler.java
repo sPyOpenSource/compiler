@@ -472,6 +472,13 @@ public class JavaBytecodeCompiler
     private Object block(Block node) {
         for (Statement stmt : node.statements()) {
             run(stmt);
+            if (stmt instanceof Constructor) {
+                method.visitInsn(POP);
+            } else if (stmt instanceof BinaryExpression be) {
+                if (be.operator() != BinaryOperator.ASSIGNMENT) {
+                    method.visitInsn(POP);
+                }
+            }
         }
         return null;
     }
@@ -614,6 +621,9 @@ public class JavaBytecodeCompiler
             }
         }
 
+        boolean savedClassMember = isClassMember;
+        isClassMember = false;
+
         // Parameter slots start at 1 (slot 0 = this)
         int slot = 1;
         if (node.parameters() instanceof FormalParameters fp) {
@@ -635,6 +645,7 @@ public class JavaBytecodeCompiler
         method.visitMaxs(-1, -1);
         method = null;
         variableCounter = savedVarCounter;
+        isClassMember = savedClassMember;
         return null;
     }
 
