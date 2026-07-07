@@ -56,6 +56,8 @@ public class JavaBytecodeCompiler
     private HashMap<String, Pair<Integer, Type>> variables = new HashMap<>();
     private boolean isStaticMethod;
     private boolean isClassMember;
+    private final HashMap<String, String> fieldDescriptors = new HashMap<>();
+    private List<Declaration> classDeclarations;
 
     private static String resolveSimpleName(String name) {
         return switch (name) {
@@ -184,6 +186,17 @@ public class JavaBytecodeCompiler
                 }
                 return null;
             }
+            if (node.left() instanceof DotIden dot) {
+                run(dot.operand());
+                run(node.right());
+                String fieldName = dot.id().name();
+                String desc = fieldDescriptors.get(fieldName);
+                if (desc != null) {
+                    method.visitFieldInsn(PUTFIELD, containerName, fieldName, desc);
+                    return null;
+                }
+                throw new UnsupportedOperationException("unknown field: " + fieldName);
+            }
             throw new UnsupportedOperationException("complex assignment LHS");
         }
 
@@ -297,6 +310,16 @@ public class JavaBytecodeCompiler
                 return "Z";
             return inferDescriptor(ue.operand());
         }
+        if (expr instanceof DotIden dot) {
+            String desc = fieldDescriptors.get(dot.id().name());
+            if (desc != null) return desc;
+        }
+        if (expr instanceof Constructor ctor) {
+            return asmType(ctor.type()).getDescriptor();
+        }
+        if (expr instanceof This) {
+            return containerName != null ? "L" + containerName + ";" : "Ljava/lang/Object;";
+        }
         if (expr instanceof BinaryExpression be) {
             switch (be.operator()) {
                 case EQUAL_TO, NOT_EQUAL_TO, LESS_THAN, GREATER_THAN,
@@ -344,7 +367,17 @@ public class JavaBytecodeCompiler
     }
 
     private Object constructor(Constructor node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        String internalName = asmType(node.type()).getInternalName();
+        method.visitTypeInsn(NEW, internalName);
+        method.visitInsn(DUP);
+        for (Expression arg : node.args()) {
+            run(arg);
+        }
+        String paramDesc = node.args().stream()
+            .map(this::inferDescriptor)
+            .collect(Collectors.joining("", "(", ")V"));
+        method.visitMethodInsn(INVOKESPECIAL, internalName, "<init>", paramDesc, false);
+        return null;
     }
 
     private Object arrayAccess(ArrayAccess node) {
@@ -360,7 +393,14 @@ public class JavaBytecodeCompiler
     }
 
     private Object dotIden(DotIden node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        run(node.operand());
+        String fieldName = node.id().name();
+        String desc = fieldDescriptors.get(fieldName);
+        if (desc != null) {
+            method.visitFieldInsn(GETFIELD, containerName, fieldName, desc);
+            return null;
+        }
+        throw new UnsupportedOperationException("unknown field: " + fieldName);
     }
 
     private Object thisExpr(This node) {
@@ -382,12 +422,14 @@ public class JavaBytecodeCompiler
     private Object typeDeclaration(TypeDeclaration node) {
         String internalName = node.name().name();
         this.containerName = internalName;
+        fieldDescriptors.clear();
 
         container = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         container.visit(V1_5, ACC_PUBLIC, containerName, null, "java/lang/Object", null);
 
         isClassMember = true;
         boolean hasConstructor = false;
+        classDeclarations = node.declarations();
 
         for (Declaration decl : node.declarations()) {
             if (decl instanceof ConstructorDeclaration)
@@ -398,13 +440,29 @@ public class JavaBytecodeCompiler
         isClassMember = false;
 
         if (!hasConstructor) {
-            MethodVisitor init = container.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
-            init.visitCode();
-            init.visitVarInsn(ALOAD, 0);
-            init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-            init.visitInsn(RETURN);
-            init.visitMaxs(-1, -1);
-            init.visitEnd();
+            method = container.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            method.visitCode();
+            method.visitVarInsn(ALOAD, 0);
+            method.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+
+            for (Declaration d : node.declarations()) {
+                if (d instanceof StVar stVar && !stVar.modifiers().stream()
+                        .anyMatch(m -> m instanceof Keyword kw && kw == Keyword._static)) {
+                    for (VarDeclarator vd : stVar.declarators()) {
+                        if (vd.initializer() != null) {
+                            method.visitVarInsn(ALOAD, 0);
+                            run(vd.initializer());
+                            String fn = vd.id().name().name();
+                            method.visitFieldInsn(PUTFIELD, internalName, fn, fieldDescriptor(stVar.type()));
+                        }
+                    }
+                }
+            }
+
+            method.visitInsn(RETURN);
+            method.visitMaxs(-1, -1);
+            method.visitEnd();
+            method = null;
         }
 
         container.visitEnd();
@@ -437,6 +495,7 @@ public class JavaBytecodeCompiler
 
                 String name = declarator.id().name().name();
                 String desc = fieldDescriptor(node.type());
+                fieldDescriptors.put(name, desc);
                 container.visitField(access, name, desc, null, null).visitEnd();
             }
             return null;
@@ -519,6 +578,63 @@ public class JavaBytecodeCompiler
     }
 
     private Object constructorDeclaration(ConstructorDeclaration node) {
+        int savedVarCounter = variableCounter;
+        variableCounter = 0;
+        variables.clear();
+
+        List<TType> paramTypes = new ArrayList<>();
+        if (node.parameters() instanceof FormalParameters fp) {
+            for (FormalParameter p : fp.parameters()) {
+                if (p instanceof IdenParameter ip) {
+                    paramTypes.add(ip.type());
+                }
+            }
+        }
+
+        String descriptor = methodDescriptor(new PrimitiveType(List.of(), BasicType._void), paramTypes);
+        method = container.visitMethod(ACC_PUBLIC, "<init>", descriptor, null, null);
+        method.visitCode();
+
+        // super() call
+        method.visitVarInsn(ALOAD, 0);
+        method.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+
+        // Field initializers
+        for (Declaration d : classDeclarations) {
+            if (d instanceof StVar stVar && !stVar.modifiers().stream()
+                    .anyMatch(m -> m instanceof Keyword kw && kw == Keyword._static)) {
+                for (VarDeclarator vd : stVar.declarators()) {
+                    if (vd.initializer() != null) {
+                        method.visitVarInsn(ALOAD, 0);
+                        run(vd.initializer());
+                        String fn = vd.id().name().name();
+                        method.visitFieldInsn(PUTFIELD, containerName, fn, fieldDescriptor(stVar.type()));
+                    }
+                }
+            }
+        }
+
+        // Parameter slots start at 1 (slot 0 = this)
+        int slot = 1;
+        if (node.parameters() instanceof FormalParameters fp) {
+            for (FormalParameter p : fp.parameters()) {
+                if (p instanceof IdenParameter ip) {
+                    Type asmType = asmType(ip.type());
+                    variables.put(ip.name().name(), new Pair<>(slot, asmType));
+                    slot += asmType.getSize();
+                }
+            }
+        }
+
+        variableCounter = slot;
+
+        run(node.body());
+
+        method.visitInsn(RETURN);
+        method.visitEnd();
+        method.visitMaxs(-1, -1);
+        method = null;
+        variableCounter = savedVarCounter;
         return null;
     }
 

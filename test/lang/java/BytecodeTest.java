@@ -99,4 +99,72 @@ public class BytecodeTest
             + " else System.out.println(\"nope\"); } }",
             "ok");
     }
+
+    @Test public void testDefaultConstructor() {
+        check("class Foo { public static void main(String[] a) { new Foo(); } }",
+            "");
+    }
+
+    @Test public void testConstructorWithBody() {
+        check("class Foo { Foo() { System.out.println(\"ctor\"); }"
+            + " public static void main(String[] a) { new Foo(); } }",
+            "ctor");
+    }
+
+    @Test public void testFieldInit() {
+        check("class Foo { int x = 42;"
+            + " public static void main(String[] a) { Foo f = new Foo(); System.out.println(f.x); } }",
+            "42");
+    }
+
+    @Test public void testThisFieldAccess() {
+        check("class Foo { int x; Foo(int v) { this.x = v; }"
+            + " public static void main(String[] a) { Foo f = new Foo(7); System.out.println(f.x); } }",
+            "7");
+    }
+
+    @Test public void testMultipleFields() {
+        check("class Foo { int a = 1; int b = 2;"
+            + " public static void main(String[] a) { Foo f = new Foo();"
+            + " System.out.println(f.a + f.b); } }",
+            "3");
+    }
+
+    @Test public void testSubtractDivideRemainder() {
+        check("class Foo { public static void main(String[] a) {"
+            + " System.out.println(10 - 3); System.out.println(10 / 3);"
+            + " System.out.println(10 % 3); } }",
+            "7\n3\n1");
+    }
+
+    @Test public void testNotOperator() {
+        check("class Foo { public static void main(String[] a) {"
+            + " System.out.println(!false); System.out.println(!true); } }",
+            "true\nfalse");
+    }
+
+    @Test public void testBooleanOr() {
+        check("class Foo { public static void main(String[] a) {"
+            + " System.out.println(false || true); System.out.println(false || false); } }",
+            "true\nfalse");
+    }
+
+    @Test public void testEquality() {
+        check("class Foo { public static void main(String[] a) {"
+            + " System.out.println(1 == 1); System.out.println(1 == 2);"
+            + " System.out.println(1 != 2); System.out.println(1 != 1); } }",
+            "true\nfalse\ntrue\nfalse");
+    }
+
+    @Test public void testUnaryMinus() {
+        check("class Foo { public static void main(String[] a) {"
+            + " int x = -5; System.out.println(x); } }",
+            "-5");
+    }
+
+    @Test public void testParentheses() {
+        check("class Foo { public static void main(String[] a) {"
+            + " System.out.println((1 + 2) * 3); } }",
+            "9");
+    }
 }
