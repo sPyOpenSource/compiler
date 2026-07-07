@@ -1,17 +1,17 @@
 package norswap.lang.backend;
 
+import norswap.utils.data.wrappers.Pair;
 import norswap.utils.visitors.ValuedVisitor;
 
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Type;
 import static org.objectweb.asm.Opcodes.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
-
-import static norswap.lang.backend.AsmUtils.*;
 
 import norswap.lang.java.ast.*;
 import norswap.lang.java.ast.expr.*;
@@ -51,7 +51,8 @@ public class JavaBytecodeCompiler
     private ClassWriter container;
     private MethodVisitor method;
     private int variableCounter;
-    private HashMap<String, Integer> variables = new HashMap<>();
+    /** Maps variable names to (slot index, ASM type). */
+    private HashMap<String, Pair<Integer, Type>> variables = new HashMap<>();
     private boolean isStaticMethod;
     private boolean isClassMember;
 
@@ -181,9 +182,9 @@ public class JavaBytecodeCompiler
     }
 
     private Object identifier(Identifier node) {
-        Integer slot = variables.get(node.name());
-        if (slot != null) {
-            method.visitVarInsn(ILOAD, slot);
+        Pair<Integer, Type> info = variables.get(node.name());
+        if (info != null) {
+            method.visitVarInsn(info.b.getOpcode(ILOAD), info.a);
         }
         return null;
     }
@@ -318,6 +319,7 @@ public class JavaBytecodeCompiler
 
         int savedVarCounter = variableCounter;
         variableCounter = 0;
+        variables.clear();
 
         List<TType> paramTypes = new ArrayList<>();
         if (node.parameters() instanceof FormalParameters fp) {
@@ -341,15 +343,21 @@ public class JavaBytecodeCompiler
         if (node.parameters() instanceof FormalParameters fp) {
             for (FormalParameter p : fp.parameters()) {
                 if (p instanceof IdenParameter ip) {
-                    variables.put(ip.name().name(), slot);
-                    slot += asmType(ip.type()).getSize();
+                    Type asmType = asmType(ip.type());
+                    variables.put(ip.name().name(), new Pair<>(slot, asmType));
+                    slot += asmType.getSize();
                 }
             }
         }
 
+        boolean savedClassMember = isClassMember;
+        isClassMember = false;
+
         if (node.body() != null) {
             run(node.body());
         }
+
+        isClassMember = savedClassMember;
 
         String retDesc = descriptor.substring(descriptor.indexOf(')') + 1);
         if (retDesc.equals("V")) {
