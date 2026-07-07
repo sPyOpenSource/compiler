@@ -4,6 +4,7 @@ import norswap.utils.data.wrappers.Pair;
 import norswap.utils.visitors.ValuedVisitor;
 
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Type;
 import static org.objectweb.asm.Opcodes.*;
@@ -174,11 +175,96 @@ public class JavaBytecodeCompiler
     }
 
     private Object binaryExpression(BinaryExpression node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        if (node.operator() == BinaryOperator.ASSIGNMENT) {
+            if (node.left() instanceof Identifier id) {
+                run(node.right());
+                Pair<Integer, Type> info = variables.get(id.name());
+                if (info != null) {
+                    method.visitVarInsn(info.b.getOpcode(ISTORE), info.a);
+                }
+                return null;
+            }
+            throw new UnsupportedOperationException("complex assignment LHS");
+        }
+
+        if (node.operator() == BinaryOperator.CONDITIONAL_AND
+            || node.operator() == BinaryOperator.CONDITIONAL_OR) {
+            int opcode = node.operator() == BinaryOperator.CONDITIONAL_AND ? IFEQ : IFNE;
+            Label endLabel = new Label();
+            run(node.left());
+            method.visitInsn(DUP);
+            method.visitJumpInsn(opcode, endLabel);
+            method.visitInsn(POP);
+            run(node.right());
+            method.visitLabel(endLabel);
+            return null;
+        }
+
+        run(node.left());
+        run(node.right());
+
+        switch (node.operator()) {
+            case EQUAL_TO, NOT_EQUAL_TO, LESS_THAN, GREATER_THAN,
+                 LESS_THAN_EQUAL, GREATER_THAN_EQUAL -> {
+                Label trueLabel = new Label();
+                Label endLabel = new Label();
+                int ifOp = switch (node.operator()) {
+                    case EQUAL_TO -> IF_ICMPEQ;
+                    case NOT_EQUAL_TO -> IF_ICMPNE;
+                    case LESS_THAN -> IF_ICMPLT;
+                    case GREATER_THAN -> IF_ICMPGT;
+                    case LESS_THAN_EQUAL -> IF_ICMPLE;
+                    case GREATER_THAN_EQUAL -> IF_ICMPGE;
+                    default -> throw new AssertionError();
+                };
+                method.visitJumpInsn(ifOp, trueLabel);
+                method.visitInsn(ICONST_0);
+                method.visitJumpInsn(GOTO, endLabel);
+                method.visitLabel(trueLabel);
+                method.visitInsn(ICONST_1);
+                method.visitLabel(endLabel);
+                return null;
+            }
+
+            case ADD, SUBTRACT, MULTIPLY, DIVIDE, REMAINDER -> {
+                int opcode = switch (node.operator()) {
+                    case ADD -> IADD;
+                    case SUBTRACT -> ISUB;
+                    case MULTIPLY -> IMUL;
+                    case DIVIDE -> IDIV;
+                    case REMAINDER -> IREM;
+                    default -> throw new AssertionError();
+                };
+                method.visitInsn(opcode);
+                return null;
+            }
+
+            default -> throw new UnsupportedOperationException("op: " + node.operator());
+        }
     }
 
     private Object unaryExpression(UnaryExpression node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        switch (node.operator()) {
+            case LOGICAL_COMPLEMENT -> {
+                run(node.operand());
+                Label falseLabel = new Label();
+                Label endLabel = new Label();
+                method.visitJumpInsn(IFEQ, falseLabel);
+                method.visitInsn(ICONST_0);
+                method.visitJumpInsn(GOTO, endLabel);
+                method.visitLabel(falseLabel);
+                method.visitInsn(ICONST_1);
+                method.visitLabel(endLabel);
+                return null;
+            }
+            case UNARY_MINUS -> {
+                run(node.operand());
+                method.visitInsn(INEG);
+                return null;
+            }
+            default ->
+                throw new UnsupportedOperationException("unary op: " + node.operator());
+        }
     }
 
     private Object identifier(Identifier node) {
@@ -187,6 +273,48 @@ public class JavaBytecodeCompiler
             method.visitVarInsn(info.b.getOpcode(ILOAD), info.a);
         }
         return null;
+    }
+
+    private String inferDescriptor(Expression expr) {
+        if (expr instanceof Literal lit) {
+            Object val = lit.value();
+            if (val instanceof Boolean) return "Z";
+            if (val instanceof Integer || val instanceof Byte || val instanceof Short || val instanceof Character) return "I";
+            if (val instanceof Long) return "J";
+            if (val instanceof Float) return "F";
+            if (val instanceof Double) return "D";
+            if (val instanceof String) return "Ljava/lang/String;";
+        }
+        if (expr instanceof Identifier id) {
+            Pair<Integer, Type> info = variables.get(id.name());
+            if (info != null) return info.b.getDescriptor();
+        }
+        if (expr instanceof ParenExpression paren) {
+            return inferDescriptor(paren.expression());
+        }
+        if (expr instanceof UnaryExpression ue) {
+            if (ue.operator() == UnaryOperator.LOGICAL_COMPLEMENT)
+                return "Z";
+            return inferDescriptor(ue.operand());
+        }
+        if (expr instanceof BinaryExpression be) {
+            switch (be.operator()) {
+                case EQUAL_TO, NOT_EQUAL_TO, LESS_THAN, GREATER_THAN,
+                     LESS_THAN_EQUAL, GREATER_THAN_EQUAL,
+                     CONDITIONAL_AND, CONDITIONAL_OR -> {
+                    return "Z";
+                }
+                default -> {
+                    String leftDesc = inferDescriptor(be.left());
+                    String rightDesc = inferDescriptor(be.right());
+                    if ("J".equals(leftDesc) || "J".equals(rightDesc)) return "J";
+                    if ("D".equals(leftDesc) || "D".equals(rightDesc)) return "D";
+                    if ("F".equals(leftDesc) || "F".equals(rightDesc)) return "F";
+                    return "I";
+                }
+            }
+        }
+        return "Ljava/lang/String;";
     }
 
     private Object methodCall(MethodCall node) {
@@ -202,7 +330,12 @@ public class JavaBytecodeCompiler
                 run(arg);
             }
 
-            String printlnDesc = "(Ljava/lang/String;)V";
+            String printlnDesc;
+            if (node.args().size() == 1) {
+                printlnDesc = "(" + inferDescriptor(node.args().get(0)) + ")V";
+            } else {
+                printlnDesc = "(Ljava/lang/String;)V";
+            }
             method.visitMethodInsn(INVOKEVIRTUAL, "java/io/PrintStream", "println", printlnDesc, false);
             return null;
         }
@@ -250,8 +383,8 @@ public class JavaBytecodeCompiler
         String internalName = node.name().name();
         this.containerName = internalName;
 
-        container = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
-        container.visit(V1_8, ACC_PUBLIC, containerName, null, "java/lang/Object", null);
+        container = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        container.visit(V1_5, ACC_PUBLIC, containerName, null, "java/lang/Object", null);
 
         isClassMember = true;
         boolean hasConstructor = false;
@@ -286,27 +419,40 @@ public class JavaBytecodeCompiler
     }
 
     private Object stVar(StVar node) {
-        if (!isClassMember)
-            return null;
+        if (isClassMember) {
+            for (VarDeclarator declarator : node.declarators()) {
+                int access = 0;
 
-        for (VarDeclarator declarator : node.declarators()) {
-            int access = 0;
-
-            for (Modifier mod : node.modifiers()) {
-                if (mod instanceof Keyword kw) {
-                    switch (kw) {
-                        case _public    -> access |= ACC_PUBLIC;
-                        case _private   -> access |= ACC_PRIVATE;
-                        case _protected -> access |= ACC_PROTECTED;
-                        case _static    -> access |= ACC_STATIC;
-                        case _final     -> access |= ACC_FINAL;
+                for (Modifier mod : node.modifiers()) {
+                    if (mod instanceof Keyword kw) {
+                        switch (kw) {
+                            case _public    -> access |= ACC_PUBLIC;
+                            case _private   -> access |= ACC_PRIVATE;
+                            case _protected -> access |= ACC_PROTECTED;
+                            case _static    -> access |= ACC_STATIC;
+                            case _final     -> access |= ACC_FINAL;
+                        }
                     }
                 }
-            }
 
+                String name = declarator.id().name().name();
+                String desc = fieldDescriptor(node.type());
+                container.visitField(access, name, desc, null, null).visitEnd();
+            }
+            return null;
+        }
+
+        for (VarDeclarator declarator : node.declarators()) {
             String name = declarator.id().name().name();
-            String desc = fieldDescriptor(node.type());
-            container.visitField(access, name, desc, null, null).visitEnd();
+            Type asmType = asmType(node.type());
+            int index = variableCounter;
+            variableCounter += asmType.getSize();
+            variables.put(name, new Pair<>(index, asmType));
+
+            if (declarator.initializer() != null) {
+                run(declarator.initializer());
+                method.visitVarInsn(asmType.getOpcode(ISTORE), index);
+            }
         }
         return null;
     }
@@ -349,6 +495,7 @@ public class JavaBytecodeCompiler
                 }
             }
         }
+        variableCounter = slot;
 
         boolean savedClassMember = isClassMember;
         isClassMember = false;
@@ -376,19 +523,62 @@ public class JavaBytecodeCompiler
     }
 
     private Object stIf(StIf node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        Label elseLabel = new Label();
+        Label endLabel = new Label();
+        boolean hasElse = node.if_false() != null;
+
+        run(node.cond());
+        method.visitJumpInsn(IFEQ, hasElse ? elseLabel : endLabel);
+        run(node.if_true());
+        if (hasElse) {
+            method.visitJumpInsn(GOTO, endLabel);
+            method.visitLabel(elseLabel);
+            run(node.if_false());
+        }
+        method.visitLabel(endLabel);
+        return null;
     }
 
     private Object stWhile(StWhile node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        Label startLabel = new Label();
+        Label endLabel = new Label();
+        method.visitLabel(startLabel);
+        run(node.cond());
+        method.visitJumpInsn(IFEQ, endLabel);
+        run(node.body());
+        method.visitJumpInsn(GOTO, startLabel);
+        method.visitLabel(endLabel);
+        return null;
     }
 
     private Object stFor(StFor node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        for (Statement stmt : node.init()) {
+            run(stmt);
+        }
+        Label startLabel = new Label();
+        Label endLabel = new Label();
+        method.visitLabel(startLabel);
+        if (node.cond() != null) {
+            run(node.cond());
+            method.visitJumpInsn(IFEQ, endLabel);
+        }
+        run(node.body());
+        for (Statement stmt : node.iter()) {
+            run(stmt);
+        }
+        method.visitJumpInsn(GOTO, startLabel);
+        method.visitLabel(endLabel);
+        return null;
     }
 
     private Object stReturn(StReturn node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        if (node.expression() != null) {
+            run(node.expression());
+            method.visitInsn(IRETURN);
+        } else {
+            method.visitInsn(RETURN);
+        }
+        return null;
     }
 
     // endregion
