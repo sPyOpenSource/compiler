@@ -55,6 +55,42 @@ public class JavaBytecodeCompiler
     private boolean isStaticMethod;
     private boolean isClassMember;
 
+    private static String resolveSimpleName(String name) {
+        return switch (name) {
+            case "String" -> "java/lang/String";
+            case "Object" -> "java/lang/Object";
+            case "Class"  -> "java/lang/Class";
+            case "Throwable" -> "java/lang/Throwable";
+            case "Exception" -> "java/lang/Exception";
+            case "RuntimeException" -> "java/lang/RuntimeException";
+            case "System" -> "java/lang/System";
+            case "Boolean" -> "java/lang/Boolean";
+            case "Byte"    -> "java/lang/Byte";
+            case "Short"   -> "java/lang/Short";
+            case "Integer" -> "java/lang/Integer";
+            case "Long"    -> "java/lang/Long";
+            case "Float"   -> "java/lang/Float";
+            case "Double"  -> "java/lang/Double";
+            case "Character" -> "java/lang/Character";
+            case "Void"    -> "java/lang/Void";
+            case "Math"    -> "java/lang/Math";
+            case "StringBuilder" -> "java/lang/StringBuilder";
+            case "StringBuffer" -> "java/lang/StringBuffer";
+            case "Comparable" -> "java/lang/Comparable";
+            case "Iterable" -> "java/lang/Iterable";
+            case "Runnable" -> "java/lang/Runnable";
+            case "Thread"  -> "java/lang/Thread";
+            case "Override" -> "java/lang/Override";
+            case "SuppressWarnings" -> "java/lang/SuppressWarnings";
+            case "Deprecated" -> "java/lang/Deprecated";
+            case "FunctionalInterface" -> "java/lang/FunctionalInterface";
+            case "AutoCloseable" -> "java/lang/AutoCloseable";
+            case "Cloneable" -> "java/lang/Cloneable";
+            case "Serializable" -> "java/io/Serializable";
+            default -> name;
+        };
+    }
+
     public static org.objectweb.asm.Type asmType(TType type) {
         if (type instanceof PrimitiveType) {
             PrimitiveType p = (PrimitiveType) type;
@@ -73,7 +109,7 @@ public class JavaBytecodeCompiler
         } else if (type instanceof ClassType) {
             ClassType c = (ClassType) type;
             String internalName = c.parts().stream()
-                .map(p -> p.name().name())
+                .map(p -> resolveSimpleName(p.name().name()))
                 .collect(Collectors.joining("/"));
             return org.objectweb.asm.Type.getObjectType(internalName);
         } else if (type instanceof ArrayType) {
@@ -113,7 +149,27 @@ public class JavaBytecodeCompiler
     // region expression stubs
 
     private Object literal(Literal node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        Object value = node.value();
+        if (value instanceof String s) {
+            method.visitLdcInsn(s);
+        } else if (value instanceof Integer i) {
+            AsmUtils.loadConstant(method, i);
+        } else if (value instanceof Long l) {
+            AsmUtils.loadConstant(method, l);
+        } else if (value instanceof Float f) {
+            AsmUtils.loadConstant(method, f);
+        } else if (value instanceof Double d) {
+            AsmUtils.loadConstant(method, d);
+        } else if (value instanceof Boolean b) {
+            method.visitInsn(b ? ICONST_1 : ICONST_0);
+        } else if (value instanceof Character c) {
+            AsmUtils.loadConstant(method, (int) c);
+        } else if (value == null) {
+            method.visitInsn(ACONST_NULL);
+        } else {
+            throw new UnsupportedOperationException("literal: " + value);
+        }
+        return null;
     }
 
     private Object binaryExpression(BinaryExpression node) {
@@ -125,11 +181,32 @@ public class JavaBytecodeCompiler
     }
 
     private Object identifier(Identifier node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        Integer slot = variables.get(node.name());
+        if (slot != null) {
+            method.visitVarInsn(ILOAD, slot);
+        }
+        return null;
     }
 
     private Object methodCall(MethodCall node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        if (node.receiver() instanceof DotIden dot
+            && dot.id().name().equals("out")
+            && dot.operand() instanceof Identifier id
+            && id.name().equals("System")
+            && node.name().name().equals("println")) {
+
+            method.visitFieldInsn(GETSTATIC, "java/lang/System", "out", "Ljava/io/PrintStream;");
+
+            for (Expression arg : node.args()) {
+                run(arg);
+            }
+
+            String printlnDesc = "(Ljava/lang/String;)V";
+            method.visitMethodInsn(INVOKEVIRTUAL, "java/io/PrintStream", "println", printlnDesc, false);
+            return null;
+        }
+
+        throw new UnsupportedOperationException("only System.out.println supported for now");
     }
 
     private Object constructor(Constructor node) {
@@ -145,7 +222,7 @@ public class JavaBytecodeCompiler
     }
 
     private Object parenExpression(ParenExpression node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        return run(node.expression());
     }
 
     private Object dotIden(DotIden node) {
@@ -153,7 +230,8 @@ public class JavaBytecodeCompiler
     }
 
     private Object thisExpr(This node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        method.visitVarInsn(ALOAD, 0);
+        return null;
     }
 
     // endregion
@@ -200,7 +278,10 @@ public class JavaBytecodeCompiler
     }
 
     private Object block(Block node) {
-        throw new UnsupportedOperationException("not yet implemented");
+        for (Statement stmt : node.statements()) {
+            run(stmt);
+        }
+        return null;
     }
 
     private Object stVar(StVar node) {
@@ -208,14 +289,14 @@ public class JavaBytecodeCompiler
             return null;
 
         for (VarDeclarator declarator : node.declarators()) {
-            int access = ACC_PUBLIC;
+            int access = 0;
 
             for (Modifier mod : node.modifiers()) {
                 if (mod instanceof Keyword kw) {
                     switch (kw) {
-                        case _public    -> access = ACC_PUBLIC;
-                        case _private   -> access = ACC_PRIVATE;
-                        case _protected -> access = ACC_PROTECTED;
+                        case _public    -> access |= ACC_PUBLIC;
+                        case _private   -> access |= ACC_PRIVATE;
+                        case _protected -> access |= ACC_PROTECTED;
                         case _static    -> access |= ACC_STATIC;
                         case _final     -> access |= ACC_FINAL;
                     }
@@ -230,6 +311,55 @@ public class JavaBytecodeCompiler
     }
 
     private Object methodDeclaration(MethodDeclaration node) {
+        String name = node.name().name();
+        boolean isStatic = node.modifiers().stream()
+            .anyMatch(m -> m instanceof Keyword kw && kw == Keyword._static);
+        this.isStaticMethod = isStatic;
+
+        int savedVarCounter = variableCounter;
+        variableCounter = 0;
+
+        List<TType> paramTypes = new ArrayList<>();
+        if (node.parameters() instanceof FormalParameters fp) {
+            for (FormalParameter p : fp.parameters()) {
+                if (p instanceof IdenParameter ip) {
+                    paramTypes.add(ip.type());
+                }
+            }
+        }
+
+        TType returnType = node.return_type() != null
+            ? node.return_type()
+            : new PrimitiveType(List.of(), BasicType._void);
+
+        String descriptor = methodDescriptor(returnType, paramTypes);
+        int access = ACC_PUBLIC | (isStatic ? ACC_STATIC : 0);
+        method = container.visitMethod(access, name, descriptor, null, null);
+        method.visitCode();
+
+        int slot = isStatic ? 0 : 1;
+        if (node.parameters() instanceof FormalParameters fp) {
+            for (FormalParameter p : fp.parameters()) {
+                if (p instanceof IdenParameter ip) {
+                    variables.put(ip.name().name(), slot);
+                    slot += asmType(ip.type()).getSize();
+                }
+            }
+        }
+
+        if (node.body() != null) {
+            run(node.body());
+        }
+
+        String retDesc = descriptor.substring(descriptor.indexOf(')') + 1);
+        if (retDesc.equals("V")) {
+            method.visitInsn(RETURN);
+        }
+
+        method.visitMaxs(-1, -1);
+        method.visitEnd();
+        method = null;
+        variableCounter = savedVarCounter;
         return null;
     }
 

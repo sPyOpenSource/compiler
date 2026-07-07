@@ -675,11 +675,11 @@ public final class JavaGrammar extends Grammar
 
     public rule formal_params =
         seq(LPAREN, formal_param.sep(0, COMMA), RPAREN)
-        .push($ -> FormalParameters.mk(list()));
+        .push($ -> FormalParameters.mk($.$list()));
 
     public rule untyped_params =
         seq(LPAREN, iden.sep(1, COMMA), RPAREN)
-        .push($ -> new UntypedParameters(list()));
+        .push($ -> new UntypedParameters($.$list()));
 
     public rule single_param =
         iden
