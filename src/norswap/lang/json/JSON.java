@@ -6,8 +6,6 @@ import norswap.autumn.ParseOptions;
 import norswap.autumn.ParseResult;
 import norswap.autumn.positions.LineMapString;
 
-import java.util.AbstractCollection;
-import java.util.AbstractMap;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 

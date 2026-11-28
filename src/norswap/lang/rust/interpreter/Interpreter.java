@@ -1,5 +1,6 @@
 package norswap.lang.rust.interpreter;
 
+import common.InterpreterException;
 import norswap.lang.rust.ast.*;
 import norswap.lang.rust.scopes.DeclarationKind;
 import norswap.lang.rust.scopes.Context;
