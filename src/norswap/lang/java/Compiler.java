@@ -22,7 +22,7 @@ import norswap.utils.Util;
  *
  * <p>Usage:
  * <pre>
- *   java norswap.lang.backend.JavaToClassFile &lt;input.java&gt; [outputDir]
+  java norswap.lang.backend.Compiler &lt;input.java&gt; [outputDir]
  * </pre>
  *
  * <p>Reads {@code input.java}, parses it with {@link JavaGrammar}, compiles each top-level
@@ -43,7 +43,7 @@ import norswap.utils.Util;
  * not in a package subdirectory. If the same source file contains multiple top-level type
  * declarations, each is compiled in isolation so that every class is emitted.
  */
-public final class JavaToClassFile
+public final class Compiler
 {
     public static void main(String[] args)
     {
