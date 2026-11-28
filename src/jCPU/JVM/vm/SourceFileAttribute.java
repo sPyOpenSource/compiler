@@ -1,4 +1,4 @@
-package jCPU.JavaVM.vm;
+package jCPU.JVM.vm;
 
 import java.io.DataInputStream;
 import java.io.IOException;

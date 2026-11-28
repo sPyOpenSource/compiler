@@ -16,6 +16,8 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
  */
 
+import static org.junit.Assert.*;
+
 import compiler.Compiler;
 import java.io.File;
 import java.io.FileInputStream;
@@ -26,12 +28,11 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 import org.junit.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import sjc.output.HexOut;
 
 /**
@@ -39,60 +40,86 @@ import sjc.output.HexOut;
  * @author xuyi
  */
 public class CompilerTest {
+
     @Test
-    public void hello() {
-        //SC.main(new String[]{"-t", "atmega", "-L", "-P", "batmel32.bin", "-y", "-e", "0x60", "-E", "-a", "0", "-o", "boot", "-B", "-C", "-k", "/Users/xuyi/Source/Java/atbasenw/src"});
-        List<File> list = new ArrayList();
+    public void compileToClassFile() {
+        List<File> list = new ArrayList<>();
         list.add(new File("app/demo.java"));
         Compiler.compile(list, "app");
-        //SC.main(new String[]{"-t", "jvm", "-k", "./"});
+        File classFile = new File("app/demo.class");
+        assertTrue("demo.class should exist after compilation", classFile.exists());
+        assertTrue("demo.class should be > 0 bytes", classFile.length() > 0);
     }
-    
+
     @Test
-    public void hex(){
-        byte[] what = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1};
+    public void hexFormatOutput() {
+        byte[] bytes = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
         HexOut out = new HexOut(null, null);
         out.setAddress(0);
-        out.write(what, 0, what.length);
-        System.out.println(out);
+        out.write(bytes, 0, bytes.length);
+        String result = out.toString();
+        assertNotNull("HexOut should produce non-null output", result);
+        assertTrue("Output should contain hex representation", result.length() > 0);
     }
-    
-    @Test
-    public void testASM(){
-        try {
-            byte[] fileContent = Files.readAllBytes(Paths.get("app/demo.class"));
-            byte[] magic_number = new byte[]{fileContent[0], fileContent[1], fileContent[2], fileContent[3]};
-            int minor_version = fileContent[4] << 8 | fileContent[5];
-            int major_version = fileContent[6] << 8 | fileContent[7];
-            for(byte b : magic_number){
-                System.out.printf("%X", b);
-            }
-            System.out.println(minor_version);
-            System.out.println(major_version);
-            //VmCP cp = new VmCP((fileContent[8] & 0xff) << 8 | (fileContent[9] & 0xff), fileContent);
 
-            //System.out.println(cp.getLength());
-            File file = new File("build/classes/compiler/Compiler.class");
-            InputStream is = new FileInputStream(file);
-            /*ClassData data = new ClassData(new DataInputStream(is));
-            ConstantPool cp = data.getConstantPool();
-            MethodData[] methods = data.getMethodData();
-            for(MethodData method:methods){
-                System.out.println(method.getName());
-            }*/
-            ClassReader cr = new ClassReader(is);
-            ClassNode cn = new ClassNode();
-            //Attribute[] attrs = new Attribute[]{new Attribute("SourceFile")};
-            cr.accept(cn, ClassReader.EXPAND_FRAMES);
-            System.out.println(cn.name);
-            /*for(MethodNode method: cn.methods){
-                System.out.println(method.name);
-            }*/
-            /*for(Attribute attr : cn.attrs){
-                System.out.println(attr.type);
-            }*/
-        } catch (IOException ex) {
-            Logger.getLogger(CompilerTest.class.getName()).log(Level.SEVERE, null, ex);
+    @Test
+    public void classFileMagicNumber() throws IOException {
+        byte[] content = Files.readAllBytes(Paths.get("app/demo.class"));
+        assertEquals("Magic byte 0", (byte) 0xCA, content[0]);
+        assertEquals("Magic byte 1", (byte) 0xFE, content[1]);
+        assertEquals("Magic byte 2", (byte) 0xBA, content[2]);
+        assertEquals("Magic byte 3", (byte) 0xBE, content[3]);
+        int minorVersion = (content[4] & 0xFF) << 8 | (content[5] & 0xFF);
+        int majorVersion = (content[6] & 0xFF) << 8 | (content[7] & 0xFF);
+        assertTrue("Major version >= 45", majorVersion >= 45);
+        assertTrue("Minor version >= 0", minorVersion >= 0);
+    }
+
+    @Test
+    public void asmClassReader() throws IOException {
+        File file = new File("build/classes/compiler/Compiler.class");
+        InputStream is = new FileInputStream(file);
+        ClassReader cr = new ClassReader(is);
+        ClassNode cn = new ClassNode();
+        cr.accept(cn, ClassReader.EXPAND_FRAMES);
+        assertNotNull("ClassNode should be non-null", cn);
+        assertEquals("compiler/Compiler", cn.name);
+        assertNotNull("Methods list should exist", cn.methods);
+        assertFalse("Should have at least one method", cn.methods.isEmpty());
+    }
+
+    @Test
+    public void compilerMethodsCount() throws IOException {
+        File file = new File("build/classes/compiler/Compiler.class");
+        InputStream is = new FileInputStream(file);
+        ClassReader cr = new ClassReader(is);
+        ClassNode cn = new ClassNode();
+        cr.accept(cn, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        assertEquals("Compiler should have 5 methods", 5, cn.methods.size());
+    }
+
+    @Test
+    public void compilerMethodNames() throws IOException {
+        File file = new File("build/classes/compiler/Compiler.class");
+        InputStream is = new FileInputStream(file);
+        ClassReader cr = new ClassReader(is);
+        ClassNode cn = new ClassNode();
+        cr.accept(cn, ClassReader.SKIP_DEBUG);
+        List<String> names = new ArrayList<>();
+        for (MethodNode mn : cn.methods) {
+            names.add(mn.name);
         }
+        assertTrue(names.contains("compile"));
+        assertTrue(names.contains("find"));
+        assertTrue(names.contains("<init>"));
+    }
+
+    @Test
+    public void compileWithNonExistentOutputDir() {
+        List<File> list = new ArrayList<>();
+        list.add(new File("app/demo.java"));
+        Compiler.compile(list, "build/nonexistent");
+        File classFile = new File("build/nonexistent/demo.class");
+        assertTrue("Should create output dir and write class file", classFile.exists());
     }
 }

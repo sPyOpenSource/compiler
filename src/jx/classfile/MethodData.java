@@ -9,7 +9,7 @@ import java.util.logging.Logger;
 
 import jx.classfile.constantpool.*;
 import jx.classfile.datatypes.*;
-import jCPU.JavaVM.vm.Attribute;
+import jCPU.JVM.vm.Attribute;
 
 /** 
  * All data about a method, that can be found 
