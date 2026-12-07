@@ -1,0 +1,244 @@
+BOOT_FLP.IMG bootloader disassembly
+Image size: 1474560 bytes
+
+=== Boot sector parameters (corrected) ===
+0x7c1e: 0x00100000  Load destination linear (EDI start)
+0x7c22: 0x00100398  PICDAddr (arg passed to kernel in EDI)
+0x7c26: 0x00102e48  PIExAddr (kernel entry point, called)
+0x7c2a: 0xace0ce77  Checksum/marker (stage2 compares EBP to this; check is jumped over)
+0x7c2e: 0x004f      Sector count to load
+0x7c30: 0x12        Sectors per track (SPT)
+0x7c31: 0x01        Max head index (HPC-1)
+0x7c32: 0x0003      Start CX (cylinder/sector for INT 13h)
+0x7c34: 0x0000      Start DX (head in DH for INT 13h)
+
+=== GDT (GDTR at 0x7C58: limit=0x0020 base=0x00007C38) ===
+  sel 0x00: 00 00 00 00 00 00 00 00  (null)
+  sel 0x08: ff ff 00 00 00 9a cf 00  (32-bit code, base=0, limit=4G, DPL=0)
+  sel 0x10: ff ff 00 00 00 92 cf 00  (32-bit data, base=0, limit=4G, DPL=0)
+  sel 0x18: ff ff 00 00 00 98 2f 00  (64-bit code, L=1, DPL=0)
+
+=== Boot sector: entry ===
+origin=0x7c00  bits=16
+0x7c00:  e9 88 00                 jmp      0x7c8b
+
+=== Boot sector: BIOS helpers (PrintChar, waitKeyboard, checksum) ===
+origin=0x7c5e  bits=16
+0x7c5e:  60                       pushaw   
+0x7c5f:  b3 07                    mov      bl, 7
+0x7c61:  b4 0e                    mov      ah, 0xe
+0x7c63:  cd 10                    int      0x10
+0x7c65:  61                       popaw    
+0x7c66:  c3                       ret      
+0x7c67:  e4 64                    in       al, 0x64
+0x7c69:  a8 02                    test     al, 2
+0x7c6b:  75 fa                    jne      0x7c67
+0x7c6d:  c3                       ret      
+0x7c6e:  51                       push     cx
+0x7c6f:  66 31 c5                 xor      ebp, eax
+0x7c72:  b9 20 00                 mov      cx, 0x20
+0x7c75:  f7 c5 01 00              test     bp, 1
+0x7c79:  9c                       pushf    
+0x7c7a:  66 d1 ed                 shr      ebp, 1
+0x7c7d:  9d                       popf     
+0x7c7e:  74 07                    je       0x7c87
+0x7c80:  66 81 f5 db 8e 60 82     xor      ebp, 0x82608edb
+0x7c87:  e2 ec                    loop     0x7c75
+0x7c89:  59                       pop      cx
+0x7c8a:  c3                       ret      
+
+=== Boot sector: start / A20 / unreal-mode FS / load stage2 ===
+origin=0x7c8b  bits=16
+0x7c8b:  fa                       cli      
+0x7c8c:  31 c0                    xor      ax, ax
+0x7c8e:  8e d0                    mov      ss, ax
+0x7c90:  bc fc 7b                 mov      sp, 0x7bfc
+0x7c93:  8e d8                    mov      ds, ax
+0x7c95:  b0 41                    mov      al, 0x41
+0x7c97:  e8 c4 ff                 call     0x7c5e
+0x7c9a:  e8 ca ff                 call     0x7c67
+0x7c9d:  b0 d1                    mov      al, 0xd1
+0x7c9f:  e6 64                    out      0x64, al
+0x7ca1:  e8 c3 ff                 call     0x7c67
+0x7ca4:  b0 df                    mov      al, 0xdf
+0x7ca6:  e6 60                    out      0x60, al
+0x7ca8:  e8 bc ff                 call     0x7c67
+0x7cab:  0f 01 16 58 7c           lgdt     [0x7c58]
+0x7cb0:  0f 20 c0                 mov      eax, cr0
+0x7cb3:  40                       inc      ax
+0x7cb4:  0f 22 c0                 mov      cr0, eax
+0x7cb7:  ba 10 00                 mov      dx, 0x10
+0x7cba:  8e e2                    mov      fs, dx
+0x7cbc:  48                       dec      ax
+0x7cbd:  0f 22 c0                 mov      cr0, eax
+0x7cc0:  fb                       sti      
+0x7cc1:  b0 53                    mov      al, 0x53
+0x7cc3:  e8 98 ff                 call     0x7c5e
+0x7cc6:  31 d2                    xor      dx, dx
+0x7cc8:  8e c2                    mov      es, dx
+0x7cca:  b9 02 00                 mov      cx, 2
+0x7ccd:  bb 00 7e                 mov      bx, 0x7e00
+0x7cd0:  b8 01 02                 mov      ax, 0x201
+0x7cd3:  52                       push     dx
+0x7cd4:  f9                       stc      
+0x7cd5:  cd 13                    int      0x13
+0x7cd7:  fb                       sti      
+0x7cd8:  5a                       pop      dx
+0x7cd9:  72 e6                    jb       0x7cc1
+0x7cdb:  e9 22 01                 jmp      0x7e00
+0x7cde:  00 00                    add      byte ptr [bx + si], al
+
+=== Stage2: real-mode loader setup ===
+origin=0x7e00  bits=16
+0x7e00:  66 31 ed                 xor      ebp, ebp
+0x7e03:  8e dd                    mov      ds, bp
+0x7e05:  8e e5                    mov      fs, bp
+0x7e07:  b0 4c                    mov      al, 0x4c
+0x7e09:  e8 52 fe                 call     0x7c5e
+0x7e0c:  8b 0e 32 7c              mov      cx, word ptr [0x7c32]
+0x7e10:  8b 16 34 7c              mov      dx, word ptr [0x7c34]
+0x7e14:  66 8b 3e 1e 7c           mov      edi, dword ptr [0x7c1e]
+0x7e19:  66 4d                    dec      ebp
+0x7e1b:  8b 36 2e 7c              mov      si, word ptr [0x7c2e]
+0x7e1f:  68 00 10                 push     0x1000
+0x7e22:  07                       pop      es
+0x7e23:  31 db                    xor      bx, bx
+0x7e25:  b8 01 02                 mov      ax, 0x201
+0x7e28:  52                       push     dx
+0x7e29:  f9                       stc      
+0x7e2a:  cd 13                    int      0x13
+0x7e2c:  fb                       sti      
+0x7e2d:  5a                       pop      dx
+0x7e2e:  72 51                    jb       0x7e81
+0x7e30:  51                       push     cx
+0x7e31:  b9 80 00                 mov      cx, 0x80
+0x7e34:  26 66 8b 07              mov      eax, dword ptr es:[bx]
+0x7e38:  64 67 66 89 07           mov      dword ptr fs:[edi], eax
+0x7e3d:  e8 2e fe                 call     0x7c6e
+0x7e40:  83 c3 04                 add      bx, 4
+0x7e43:  66 83 c7 04              add      edi, 4
+0x7e47:  e2 eb                    loop     0x7e34
+0x7e49:  59                       pop      cx
+0x7e4a:  4e                       dec      si
+0x7e4b:  74 3f                    je       0x7e8c
+0x7e4d:  f7 c6 1f 00              test     si, 0x1f
+0x7e51:  75 05                    jne      0x7e58
+0x7e53:  b0 2e                    mov      al, 0x2e
+0x7e55:  e8 06 fe                 call     0x7c5e
+0x7e58:  88 c8                    mov      al, cl
+0x7e5a:  24 3f                    and      al, 0x3f
+0x7e5c:  3a 06 30 7c              cmp      al, byte ptr [0x7c30]
+
+=== Stage2: CHS advance / read loop / disk error ===
+origin=0x7e60  bits=16
+0x7e60:  74 04                    je       0x7e66
+0x7e62:  fe c1                    inc      cl
+0x7e64:  eb b9                    jmp      0x7e1f
+0x7e66:  80 e1 c0                 and      cl, 0xc0
+0x7e69:  80 c9 01                 or       cl, 1
+0x7e6c:  3a 36 31 7c              cmp      dh, byte ptr [0x7c31]
+0x7e70:  74 04                    je       0x7e76
+0x7e72:  fe c6                    inc      dh
+0x7e74:  eb a9                    jmp      0x7e1f
+0x7e76:  30 f6                    xor      dh, dh
+0x7e78:  fe c5                    inc      ch
+0x7e7a:  75 a3                    jne      0x7e1f
+0x7e7c:  80 c1 40                 add      cl, 0x40
+0x7e7f:  eb 9e                    jmp      0x7e1f
+0x7e81:  b0 65                    mov      al, 0x65
+0x7e83:  e8 d8 fd                 call     0x7c5e
+0x7e86:  30 e4                    xor      ah, ah
+0x7e88:  cd 13                    int      0x13
+0x7e8a:  eb 93                    jmp      0x7e1f
+0x7e8c:  ba f2 03                 mov      dx, 0x3f2
+0x7e8f:  ec                       in       al, dx
+0x7e90:  24 ef                    and      al, 0xef
+0x7e92:  ee                       out      dx, al
+0x7e93:  fa                       cli      
+0x7e94:  eb 0e                    jmp      0x7ea4
+
+=== Stage2: post-load, checksum check, enter protected mode ===
+origin=0x7e96  bits=16
+0x7e96:  66 3b 2e 2a 7c           cmp      ebp, dword ptr [0x7c2a]
+0x7e9b:  74 07                    je       0x7ea4
+0x7e9d:  b0 63                    mov      al, 0x63
+0x7e9f:  e8 bc fd                 call     0x7c5e
+0x7ea2:  eb fe                    jmp      0x7ea2
+0x7ea4:  b0 50                    mov      al, 0x50
+0x7ea6:  e8 b5 fd                 call     0x7c5e
+0x7ea9:  ba 10 00                 mov      dx, 0x10
+0x7eac:  0f 01 16 58 7c           lgdt     [0x7c58]
+0x7eb1:  0f 20 c0                 mov      eax, cr0
+0x7eb4:  40                       inc      ax
+0x7eb5:  0f 22 c0                 mov      cr0, eax
+0x7eb8:  ea bd 7e 08 00           ljmp     8:0x7ebd
+
+=== Stage2: 32-bit protected mode (segment setup, long-mode checks) ===
+origin=0x7ebd  bits=32
+0x7ebd:  8e da                    mov      ds, edx
+0x7ebf:  8e c2                    mov      es, edx
+0x7ec1:  8e d2                    mov      ss, edx
+0x7ec3:  bc f8 9f 09 00           mov      esp, 0x99ff8
+0x7ec8:  b8 00 00 00 80           mov      eax, 0x80000000
+0x7ecd:  50                       push     eax
+0x7ece:  0f a2                    cpuid    
+0x7ed0:  5b                       pop      ebx
+0x7ed1:  39 d8                    cmp      eax, ebx
+0x7ed3:  76 7b                    jbe      0x7f50
+0x7ed5:  89 d8                    mov      eax, ebx
+0x7ed7:  40                       inc      eax
+0x7ed8:  0f a2                    cpuid    
+0x7eda:  0f ba e2 1d              bt       edx, 0x1d
+0x7ede:  73 70                    jae      0x7f50
+0x7ee0:  fc                       cld      
+0x7ee1:  bf 00 a0 09 00           mov      edi, 0x9a000
+0x7ee6:  57                       push     edi
+0x7ee7:  57                       push     edi
+0x7ee8:  b9 00 18 00 00           mov      ecx, 0x1800
+0x7eed:  31 c0                    xor      eax, eax
+0x7eef:  f3 ab                    rep stosd dword ptr es:[edi], eax
+0x7ef1:  5f                       pop      edi
+0x7ef2:  c7 07 03 b0 09 00        mov      dword ptr [edi], 0x9b003
+0x7ef8:  8d 9f 00 10 00 00        lea      ebx, [edi + 0x1000]
+
+=== Stage2: page tables / enable PAE+LME+PG / ljmp to 64-bit ===
+origin=0x7f00  bits=32
+0x7f00:  c0 09 00                 ror      byte ptr [ecx], 0
+0x7f03:  b8 83 00 00 00           mov      eax, 0x83
+0x7f08:  b2 04                    mov      dl, 4
+0x7f0a:  89 3b                    mov      dword ptr [ebx], edi
+0x7f0c:  80 0b 03                 or       byte ptr [ebx], 3
+0x7f0f:  83 c3 08                 add      ebx, 8
+0x7f12:  b9 00 02 00 00           mov      ecx, 0x200
+0x7f17:  ab                       stosd    dword ptr es:[edi], eax
+0x7f18:  83 c7 04                 add      edi, 4
+0x7f1b:  05 00 00 20 00           add      eax, 0x200000
+0x7f20:  e2 f5                    loop     0x7f17
+0x7f22:  fe ca                    dec      dl
+0x7f24:  75 e4                    jne      0x7f0a
+0x7f26:  0f 20 e0                 mov      eax, cr4
+0x7f29:  0c 20                    or       al, 0x20
+0x7f2b:  0f 22 e0                 mov      cr4, eax
+0x7f2e:  58                       pop      eax
+0x7f2f:  0f 22 d8                 mov      cr3, eax
+0x7f32:  b9 80 00 00 c0           mov      ecx, 0xc0000080
+0x7f37:  0f 32                    rdmsr    
+0x7f39:  80 cc 01                 or       ah, 1
+0x7f3c:  0f 30                    wrmsr    
+0x7f3e:  0f 20 c0                 mov      eax, cr0
+0x7f41:  0d 22 00 01 80           or       eax, 0x80010022
+0x7f46:  0f 22 c0                 mov      cr0, eax
+
+=== Stage2: long-mode jump / no-longmode stub / kernel call ===
+origin=0x7f49  bits=32
+0x7f49:  ea 5e 7f 00 00 18 00     ljmp     0x18:0x7f5e
+0x7f50:  bf 00 80 0b 00           mov      edi, 0xb8000
+0x7f55:  b8 4e 07 36 07           mov      eax, 0x736074e
+0x7f5a:  ab                       stosd    dword ptr es:[edi], eax
+0x7f5b:  f4                       hlt      
+0x7f5c:  eb fd                    jmp      0x7f5b
+0x7f5e:  bc f8 9f 09 00           mov      esp, 0x99ff8
+0x7f63:  8b 3c 25 22 7c 00 00     mov      edi, dword ptr [0x7c22]
+0x7f6a:  8b 04 25 26 7c 00 00     mov      eax, dword ptr [0x7c26]
+0x7f71:  ff d0                    call     eax
+0x7f73:  eb fe                    jmp      0x7f73
