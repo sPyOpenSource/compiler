@@ -1,2 +1,0 @@
-qemu-system-x86_64: Failed to get "write" lock
-Is another process using the image [uefi/uefi_disk.img]?
