@@ -7,7 +7,6 @@ InstallNaming        = jx/InitialNaming
 #SecurityManagerLib   = secmgr_impl.jll
 #SecurityManagerClass = jx/secmgr/SecMgr
 
-
 #######################
 # Components
 #######################
@@ -61,6 +60,7 @@ CodeSize     = 100000
 Scheduler    = jx/scheduler/HLRRobin
 #Components   = PCI, Framebuffer, KeyboardMouseEmul,  WindowManager, AWTTest
 #Components   = Framebuffer, PCI, KeyboardMouse,  WindowManager, AWTTest
-Components = KeyboardMouse, WindowManager, AWTTest
+Components = WebServer, KeyboardMouse, WindowManager, AWTTest
 GarbageCollector = copying
 HeapSize     = 20000000
+SchedulerClass = jx/scheduler/HLRRobin
