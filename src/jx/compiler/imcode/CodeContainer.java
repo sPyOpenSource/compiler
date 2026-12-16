@@ -1,7 +1,6 @@
 package jx.compiler.imcode;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import jx.zero.Debug;
 
 import jx.classfile.datatypes.*;
@@ -79,6 +78,8 @@ public class CodeContainer implements NativeCodeContainer {
 
     private ExceptionHandlerData[] handlers;
     private IMBasicBlock[]         expHandlerList;
+    /** all entries in the order of the class file: the first one that matches is used */
+    private final ArrayList<ExceptionTableSTEntry> exceptionTable = new ArrayList<>();
 
     private StatisticInfo stat;
 
@@ -217,20 +218,19 @@ public class CodeContainer implements NativeCodeContainer {
     expHandlerList = null;
     if (opts.doExceptions()) {
         if (handlers != null && handlers.length > 0) {
-            expHandlerList = new IMBasicBlock[handlers.length];
-            HashMap<String, ExceptionHandlerData> map = new HashMap<>();
+            // Several table entries can have the same handler (finally, multi-catch):
+            // the handler is one basic block, but every entry is needed.
+            ArrayList<IMBasicBlock> blocks = new ArrayList<>();
             for (ExceptionHandlerData handler : handlers) {
-                map.put(Integer.toString(handler.getHandlerBCIndex()), handler);
+                createBasicBlock(handler.getStartBCIndex(), 0);
+                createBasicBlock(handler.getEndBCIndex(), 0);
+                IMBasicBlock block = createBasicBlock(handler.getHandlerBCIndex(), 0);
+                ExceptionTableSTEntry entry = new ExceptionTableSTEntry(cPool, handler);
+                block.addExceptionHandler(entry);
+                exceptionTable.add(entry);
+                if (!blocks.contains(block)) blocks.add(block);
             }
-            expHandlerList = new IMBasicBlock[map.size()];
-            int i = 0;
-            for (ExceptionHandlerData index : map.values()) {
-                createBasicBlock(index.getStartBCIndex(), 0);
-                createBasicBlock(index.getEndBCIndex(), 0);
-                expHandlerList[i] = createBasicBlock(index.getHandlerBCIndex(), 0);
-                expHandlerList[i].setExceptionHandler(new ExceptionTableSTEntry(cPool, index));
-                i++;
-            }
+            expHandlerList = blocks.toArray(new IMBasicBlock[0]);
         } 
     }
 
@@ -336,7 +336,7 @@ public class CodeContainer implements NativeCodeContainer {
     // ===============================================
     IMNode inode = imCodeStart;
     int ic = 0;
-    smallMethod = true;
+    smallMethod = handlers == null || handlers.length == 0; // inlining would lose the handlers
     
     while (inode != null) {        
         if (inode.isBasicBlock()) {
@@ -1094,6 +1094,10 @@ public class CodeContainer implements NativeCodeContainer {
                 node.translate((Reg)null);
             }
             node = node.next;
+        }
+
+        for (ExceptionTableSTEntry entry : exceptionTable) {
+            code.addExceptionEntry(entry);
         }
 
         if (opts.doAlignCode()) code.alignIP_16_Byte();

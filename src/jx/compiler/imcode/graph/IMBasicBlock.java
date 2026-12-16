@@ -1,6 +1,7 @@
 
 package jx.compiler.imcode.graph; 
 
+import java.util.ArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import jx.classfile.datatypes.*; 
@@ -33,7 +34,8 @@ public class IMBasicBlock extends IMNode {
     private int nextJumpTarget;
     private UnresolvedJump[] jumpTargets = new UnresolvedJump[10];
 
-    private ExceptionTableSTEntry handler = null;
+    /** the exception table entries that have this block as handler */
+    private final ArrayList<ExceptionTableSTEntry> handlers = new ArrayList<>();
 
     public IMBasicBlock(CodeContainer container, boolean epilog) {
     super(container);
@@ -70,8 +72,8 @@ public class IMBasicBlock extends IMNode {
         else labelText = "B" + Integer.toString(bcPosition);
     }
 
-    public void setExceptionHandler(ExceptionTableSTEntry handler) {
-    this.handler = handler;
+    public void addExceptionHandler(ExceptionTableSTEntry handler) {
+    handlers.add(handler);
     labelText = "H" + Integer.toString(bcPosition);
     }
 
@@ -283,8 +285,9 @@ public class IMBasicBlock extends IMNode {
         if (bcPosition == 0)
             execEnv.codeProlog();
 
-        if (handler != null)
-            code.addExceptionTarget(handler);
+        for (ExceptionTableSTEntry handler : handlers) {
+            code.setExceptionTarget(handler);
+        }
 
         // insert jump targets
         for (UnresolvedJump jumpTarget : jumpTargets) {

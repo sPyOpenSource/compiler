@@ -1750,11 +1750,16 @@ public final class BinaryCodeIA32 {
 	while ((ip % 32) != 0) nop();
     }
 
-    public void addExceptionTarget(UnresolvedJump handler) {
-	realloc();
-	//entry.initNCIndex(ip, 4);
-	symbolTable.add(handler); 
+    public void setExceptionTarget(UnresolvedJump handler) {
 	handler.setTargetNCIndex(ip);
+    }
+
+    /**
+       Add an entry to the exception table of the method.
+       The runtime system searches the entries in the order of these calls.
+    */
+    public void addExceptionEntry(UnresolvedJump handler) {
+	symbolTable.add(handler);
     }
 
     /** 
