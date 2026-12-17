@@ -171,7 +171,6 @@ public class StaticCompiler implements ClassFinder {
                     if (name.endsWith(".class")) {
                         String path = name.split("\\.")[0] + ".java";
                         sjc.frontend.sjava.J2JSON.J2J(path);
-                        if (name.startsWith("test/memobj")) continue;
                         if (name.startsWith("jx/classfile")) continue;
                         if (name.startsWith("jx/classstore")) continue;
                         if (name.startsWith("jx/verifier")) continue;
@@ -180,10 +179,10 @@ public class StaticCompiler implements ClassFinder {
                         if (name.startsWith("jx/JFrameWM")) continue;
                         if (name.startsWith("AI/Models/BytecodeParser")) continue;
                         if (name.startsWith("AI/Models/ByteCode")) continue;
-                        if (name.startsWith("java/nio")) continue;
                         if (name.startsWith("java/math")) continue;
                         if (name.startsWith("java/applet")) continue;
                         if (name.startsWith("test/portal/perf")) continue;
+                        if (name.startsWith("test/memobj")) continue;
                         //Msg.verbose("classes", name);
                         try (InputStream is = jar.getInputStream(entry)) {
                             ClassData data = new ClassData(new DataInputStream(is));
