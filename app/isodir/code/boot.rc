@@ -50,6 +50,11 @@ Args         =
 StartClass    = test/wm/Main
 InitLib       = wm.jll
 
+[Component Browser]
+StartClass    = jx/browser/WebBrowser
+InitLib       = wm.jll
+Args          = file:/index.html
+
 #######################
 # Domains
 #######################
@@ -60,7 +65,7 @@ CodeSize     = 100000
 Scheduler    = jx/scheduler/HLRRobin
 #Components   = PCI, Framebuffer, KeyboardMouseEmul,  WindowManager, AWTTest
 #Components   = KeyboardMouse, WindowManager, AWTTest
-Components = WebServer, KeyboardMouse, WindowManager, AWTTest
+Components = WebServer, KeyboardMouse, WindowManager, AWTTest, Browser
 GarbageCollector = copying
 HeapSize     = 20000000
 SchedulerClass = jx/scheduler/HLRRobin
