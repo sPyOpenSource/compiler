@@ -157,6 +157,7 @@ public class CompileNative {
         } else if(path.endsWith("wm")){
             domClasses = new String[]{
                 "../test/WM/dist/JavaWM.jar",
+                "../test/assets/dist/assets.jar",
                 "../test/WM/META"
             };
             libClasses = new String[]{
@@ -176,6 +177,37 @@ public class CompileNative {
             };
             libClasses = new String[]{
                 "../Zero/dist/Zero.jar"
+            };
+        } else if(path.endsWith("compiler")){
+            domClasses = new String[]{
+                "../Compiler/dist/Compiler.jar",
+                "V0191.jar",
+                "nasm.jar",
+                "compiler.jar",
+                "../OS/META"
+            };
+            libClasses = new String[]{
+                "../OS/dist/OS.jar",
+                "../test/ifOS/dist/ifOS.jar",
+                "../Zero/dist/Zero.jar",
+                "../test/assets/dist/assets.jar",
+                "../test/WM/dist/JavaWM.jar"
+            };
+        } else if(path.endsWith("qemu")){
+            domClasses = new String[]{
+                "../test/Simulator/dist/Simulator.jar",
+                "../OS/META"
+            };
+            libClasses = new String[]{
+                "../OS/dist/OS.jar",
+                "../Zero/dist/Zero.jar",
+                "../test/ifOS/dist/ifOS.jar",
+                "../Compiler/dist/Compiler.jar",
+                "../test/assets/dist/assets.jar",
+                "../test/WM/dist/JavaWM.jar",
+                "V0191.jar",
+                "nasm.jar",
+                "compiler.jar"
             };
         }
         
