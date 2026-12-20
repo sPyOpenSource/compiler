@@ -157,7 +157,7 @@ public class CompileNative {
         } else if(path.endsWith("wm")){
             domClasses = new String[]{
                 "../test/WM/dist/JavaWM.jar",
-                "../test/assets/dist/assets.jar",
+           //     "../test/assets/dist/assets.jar",
                 "../test/WM/META"
             };
             libClasses = new String[]{
