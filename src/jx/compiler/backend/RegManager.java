@@ -171,21 +171,28 @@ public class RegManager {
 	return choose;
     }
     
-    public RegFloat chooseFloatRegister() throws CompileException {
-	RegFloat choose = null;
-	int badness = 1000;
-	
-	for (int i = 0; (i < 6 && badness != 0); i++) {
-	    RegFloat reg = regFloatList[i];
-	    
-	    if (choose == null) {
-		choose = reg;		    
+    /*
+      xmm registers. Float and double share them. A register is busy from
+      chooseFloat/DoubleRegister until it is freed. Code that evaluates an
+      operand which may call a method must not keep a value in an xmm
+      register meanwhile, because calls do not preserve them: see holdXmm.
+    */
+    private final boolean[] xmmBusy = new boolean[8];
+
+    private int pickXmm() throws CompileException {
+	for (int i = 0; i < 6; i++) {
+	    if (!xmmBusy[i]) {
+		xmmBusy[i] = true;
+		return i;
 	    }
 	}
-	
-	choose = choose.getClone();
+	throw new CompileException("too many float values at once in " + method_name);
+    }
+
+    public RegFloat chooseFloatRegister() throws CompileException {
+	RegFloat choose = regFloatList[pickXmm()].getClone();
+	choose.unfree();
 	choose.id = uniID++;
-	
 	if (dbg_msg) {	    
 	    System.err.println("     choose " + choose);
 	}
@@ -193,47 +200,83 @@ public class RegManager {
     }
 
     public RegDouble chooseDoubleRegister() throws CompileException {
-	RegDouble choose = null;
-	for (int i = 0; i < 6; i++) {
-	    RegDouble reg = regDoubleList[i];
-	    if (choose == null) {
-		choose = reg;		    
-	    }
-	}
-	choose = choose.getClone();
+	RegDouble choose = regDoubleList[pickXmm()].getClone();
+	choose.unfree();
 	choose.id = uniID++;
 	return choose;
     }
 
     public void writeFloatRegister(RegFloat reg) {
 	if (reg.any()) throw new Error("can`t write to register 'any'");
-	//if (reg.free) throw new CompileException("write freed register");
-	//activeFloat.append(reg);
     }
 
     public void writeDoubleRegister(RegDouble reg) {
 	if (reg.any()) throw new Error("can`t write to register 'any'");
-	//if (reg.free) throw new CompileException("write freed register");
-	//activeDouble.append(reg);
     }
 
     public void freeFloatRegister(RegFloat reg) {
-	reg.free = true;
-	//activeFloat.remove(reg);
-}
+	if (!reg.any() && !reg.isFree()) xmmBusy[reg.value] = false;
+	reg.free();
+    }
 
     public void freeDoubleRegister(RegDouble reg) {
-	reg.free = true;
-	//activeDouble.remove(reg);
-}
+	if (!reg.any() && !reg.isFree()) xmmBusy[reg.value] = false;
+	reg.free();
+    }
+
+    /**
+       Saves the value of an xmm register (float or double) in a temporary
+       stack slot, so that code which may call a method can be generated
+       before the value is needed again. The register is free meanwhile.
+       Give the slot to unholdXmm afterwards.
+    */
+    public LocalVariable holdXmm(RegObj reg) throws CompileException {
+	boolean dbl = reg instanceof RegDouble;
+	LocalVariable slot = frame.getFreeTempSlot(dbl ? BCBasicDatatype.DOUBLE : BCBasicDatatype.FLOAT);
+	Opr opr = (Opr) reg;
+	if (dbl) code.movsd((RegDouble) reg, Ref.ebp.disp(doubleBase(slot)));
+	else code.movss((RegFloat) reg, Ref.ebp.disp(frame.getOffset(slot)));
+	xmmBusy[opr.value] = false;
+	return slot;
+    }
+
+    public void unholdXmm(LocalVariable slot, RegObj reg) throws CompileException {
+	Opr opr = (Opr) reg;
+	if (xmmBusy[opr.value]) throw new CompileException("xmm" + opr.value + " was taken while its value was held, in " + method_name);
+	xmmBusy[opr.value] = true;
+	if (reg instanceof RegDouble) code.movsd(Ref.ebp.disp(doubleBase(slot)), (RegDouble) reg);
+	else code.movss(Ref.ebp.disp(frame.getOffset(slot)), (RegFloat) reg);
+	frame.freeSlot(slot);
+    }
 
     public Reg64 chooseLongRegister() throws CompileException {
+	return withNewIds(new Reg64(chooseIntRegister()));
+    }
 
-	return new Reg64(chooseIntRegister());
+    /**
+       A new pair holds a new value: its registers need ids of their own,
+       or swapEqualIntRegister takes them for the value already in the
+       same physical registers and does not save that one first.
+    */
+    private Reg64 withNewIds(Reg64 reg) {
+	reg.low.id = uniID++;
+	reg.high.id = uniID++;
+	return reg;
+    }
+
+    /** a register pair that uses none of the given int registers */
+    public Reg64 chooseLongRegisterAvoiding(Reg a, Reg b) throws CompileException {
+	Reg64[] pairs = { Reg64.eax, Reg64.ebx, Reg64.esi };
+	for (Reg64 pair : pairs) {
+	    if (!pair.low.equals(a) && !pair.low.equals(b) && !pair.high.equals(a) && !pair.high.equals(b)) {
+		return getLongRegister(pair);
+	    }
+	}
+	throw new CompileException("no free register pair in " + method_name);
     }
 
     public Reg64 chooseLongRegister(Reg64 blocked) throws CompileException {
-	return new Reg64(chooseIntRegister(blocked.low, blocked.high));
+	return withNewIds(new Reg64(chooseIntRegister(blocked.low, blocked.high)));
     }
 
 
@@ -268,8 +311,7 @@ public class RegManager {
      * zurueck.
      */
     public Reg64 getLongRegister(Reg64 reg) {
-	Reg64 nreg = reg.getDeepClone();
-	return nreg;
+	return withNewIds(reg.getDeepClone());
     }    
 
     /**
@@ -285,6 +327,7 @@ public class RegManager {
      */
     public void startBasicBlock() {
 	active.clear();
+	java.util.Arrays.fill(xmmBusy, false);
     }
 
     /**
@@ -504,11 +547,9 @@ public class RegManager {
 
 	if (stat_flag) numberOfMoveIn += 2;
 
-	int offset = frame.getOffset(slot);
-	if (offset == 0) throw new Error("zero offset");
-
-	code.movl(Ref.ebp.disp(offset), reg.low);
-	code.movl(Ref.ebp.disp(offset - 4), reg.high);
+	int base = doubleBase(slot);   // two word slot, low word first
+	code.movl(Ref.ebp.disp(base), reg.low);
+	code.movl(Ref.ebp.disp(base + 4), reg.high);
 
 	//reg.low.slot  = slot;
 	//reg.high.slot = slot;
@@ -582,10 +623,29 @@ public class RegManager {
     }
 
     public void readDoubleRegisterFromSlot(LocalVariable slot, RegDouble reg) throws CompileException {
+	code.movsd(Ref.ebp.disp(doubleBase(slot)), reg);
+	reg.slot = slot;
+    }
+
+    /**
+       The ebp offset of the lower word of a two word slot (long or double). Arguments grow
+       upwards from their offset; all other slots take the word at their
+       offset and the one below it.
+    */
+    public int doubleBase(LocalVariable slot) throws CompileException {
 	int offset = frame.getOffset(slot);
 	if (offset == 0) throw new Error("zero offset");
-	code.movsd(Ref.ebp.disp(offset), reg);
-	reg.slot = slot;
+	if (slot.size < 2) throw new CompileException("double value in a one word slot in " + method_name);
+	return slot.isType(LocalVariable.ARGS) ? offset : offset - 4;
+    }
+
+    public void writeDoubleRegisterToSlot(RegDouble reg, LocalVariable slot) throws CompileException {
+	if (optimize_read) {
+	    Reg inReg = findSlotInReg(slot);
+	    if (inReg != null) inReg.valid = false;
+	}
+	code.movsd(reg, Ref.ebp.disp(doubleBase(slot)));
+	slot.modify();
     }
 
     /**
@@ -632,9 +692,15 @@ public class RegManager {
     }
 
     public void writeFloatRegisterToSlot(RegFloat reg, LocalVariable slot) throws CompileException {
+	if (optimize_read) {
+	    // an int register may still have the old contents of this slot
+	    Reg inReg = findSlotInReg(slot);
+	    if (inReg != null) inReg.valid = false;
+	}
 	int offset = frame.getOffset(slot);
 	if (offset == 0) throw new Error("zero offset");
 	code.movss(reg, Ref.ebp.disp(offset));
+	slot.modify();
     }
 
   
@@ -654,11 +720,11 @@ public class RegManager {
 	    if (inReg != null) inReg.valid = false;
 	}	
         
-	int offset = frame.getOffset(slot);
+	int base = doubleBase(slot);   // two word slot, low word first
 	if (dbg_msg) System.err.println("     write " + reg + "->" + slot.addrString());
 
-	code.movl(reg.low, Ref.ebp.disp(offset));
-	code.movl(reg.high, Ref.ebp.disp(offset + 4));
+	code.movl(reg.low, Ref.ebp.disp(base));
+	code.movl(reg.high, Ref.ebp.disp(base + 4));
 	slot.modify();
 
 	reg.low.slot = slot;

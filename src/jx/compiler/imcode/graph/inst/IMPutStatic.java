@@ -62,7 +62,7 @@ final public class IMPutStatic extends IMOperant  {
 
 	Reg value=regs.chooseIntRegister(null);
 
-	vOpr.translate(value);
+	translateValue(vOpr, value);
 
 	if (datatype==BCBasicDatatype.REFERENCE) 
 	    execEnv.codeCheckMagic(this,value,bcPosition);
@@ -90,24 +90,19 @@ final public class IMPutStatic extends IMOperant  {
 
     @Override
     public void translate(RegFloat result) throws CompileException {
-	RegFloat fvalue = regs.chooseFloatRegister();
-	vOpr.translate(fvalue);
-
-	code.startBC(bcPosition);
-
-	Reg ivalue = regs.getIntRegister(Reg.any);
-	regs.allocIntRegister(ivalue, BCBasicDatatype.INT);
-	code.movd(fvalue, ivalue);
-
-	execEnv.codePutStaticField(this, cpEntry, ivalue, bcPosition);
-	code.endBC();
-
-	regs.freeFloatRegister(fvalue);
-	regs.freeIntRegister(ivalue);
+	// the value goes through an int register, see translateValue
+	Reg rval = regs.getIntRegister(Reg.any);
+	translate(rval);
+	regs.freeIntRegister(rval);
     }
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	RegDouble value = regs.chooseDoubleRegister();
+	vOpr.translate(value);
+	code.startBC(bcPosition);
+	execEnv.codePutStaticFieldDouble(this, cpEntry, value, bcPosition);
+	code.endBC();
+	regs.freeDoubleRegister(value);
     }
 }

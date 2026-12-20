@@ -13,6 +13,7 @@ import jx.compiler.imcode.CodeContainer;
 import jx.compiler.imcode.CodeVector;
 import jx.compiler.imcode.ExecEnvironmentInterface;
 import jx.compiler.imcode.MethodStackFrame;
+import jx.compiler.imcode.LocalVariable;
 import jx.compiler.imcode.VirtualOperantenStack;
 import jx.compiler.imcode.graph.inst.IMConstant;
 import jx.compiler.imcode.graph.inst.IMThrow;
@@ -298,8 +299,10 @@ public class IMNode {
 	if (result == null) translate((Reg)result);
 	switch (result.getDatatype()) {
             case BCBasicDatatype.FLOAT:
+                translate((RegFloat)result);
+                break;
             case BCBasicDatatype.DOUBLE:
-                execEnv.codeThrow(this, -11, bcPosition);
+                translate((RegDouble)result);
                 break;
             case BCBasicDatatype.LONG:
                 translate((Reg64)result);
@@ -323,6 +326,64 @@ public class IMNode {
 
     public void translate(Reg result) throws CompileException {
 	throw new CompileException(getLineInfo() + " int translation not implemented!");
+    }
+
+    /**
+       True if translating this operand cannot call a method, so values in
+       xmm registers survive it. Method calls do not preserve xmm registers.
+    */
+    protected static boolean keepsXmm(IMNode opr) {
+	return opr.isConstant() || opr.isVariable() || opr.isBlockVariable();
+    }
+
+    /**
+       Translates two float operands: the left one into result, the right one
+       into a newly chosen register, which is returned and must be freed.
+       The left value is kept on the stack while the right operand is
+       translated if that may call a method.
+    */
+    protected RegFloat translateFloatOperands(IMNode left, IMNode right, RegFloat result) throws CompileException {
+	left.translate(result);
+	RegFloat reg = regs.chooseFloatRegister();
+	if (keepsXmm(right)) {
+	    right.translate(reg);
+	} else {
+	    LocalVariable held = regs.holdXmm(result);
+	    right.translate(reg);
+	    regs.unholdXmm(held, result);
+	}
+	return reg;
+    }
+
+    protected RegDouble translateDoubleOperands(IMNode left, IMNode right, RegDouble result) throws CompileException {
+	left.translate(result);
+	RegDouble reg = regs.chooseDoubleRegister();
+	if (keepsXmm(right)) {
+	    right.translate(reg);
+	} else {
+	    LocalVariable held = regs.holdXmm(result);
+	    right.translate(reg);
+	    regs.unholdXmm(held, result);
+	}
+	return reg;
+    }
+
+    /**
+       Translates a float operand and puts its bits into the int register
+       value, which is allocated here. Int registers are saved across calls,
+       so the value is safe there.
+    */
+    protected void translateValue(IMNode opr, Reg value) throws CompileException {
+	if (opr.getDatatype() == BCBasicDatatype.FLOAT) translateFloatBits(opr, value);
+	else opr.translate(value);
+    }
+
+    protected void translateFloatBits(IMNode opr, Reg value) throws CompileException {
+	RegFloat f = regs.chooseFloatRegister();
+	opr.translate(f);
+	regs.allocIntRegister(value, BCBasicDatatype.INT);
+	code.movd(f, value);
+	regs.freeFloatRegister(f);
     }
 
     public void translate(Reg64 result) throws CompileException {

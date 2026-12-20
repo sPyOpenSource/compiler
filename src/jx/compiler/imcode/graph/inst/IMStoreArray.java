@@ -83,7 +83,7 @@ final public class IMStoreArray extends IMOperant  {
     // IMStoreArray
     @Override
     public void translate(Reg result) throws CompileException {
-	rvalue.translate(result);
+	translateValue(rvalue, result);
 	
 	Reg array = regs.chooseIntRegister(result);
 	aOpr.translate(array);
@@ -119,81 +119,59 @@ final public class IMStoreArray extends IMOperant  {
     // IMStoreArray
     @Override
     public void translate(Reg64 result) throws CompileException {
-	//Debug.out.println("warn: IMStoreArray.tanslateLong not impl");
-	
-        rvalue.translate(result);
+	// array, index, value: the order Java evaluates them in
+	Reg array = regs.chooseIntRegister(null);
+	aOpr.translate(array);
+	Reg indx = regs.chooseIntRegister(array);
+	iOpr.translate(indx);
+	Reg64 value = regs.chooseLongRegisterAvoiding(array, indx);
+	rvalue.translate(value);
 
-        Reg arrayh = regs.chooseIntRegister(result.high);
-        Reg arrayl = regs.chooseIntRegister(result.low);
-        aOpr.translate(arrayh);
-        aOpr.translate(arrayl);
+	code.startBC(bcPosition);
+	regs.readIntRegister(array);
+	if (aOpr.checkReference())
+	    execEnv.codeCheckReference(this, array, bcPosition);
+	regs.readIntRegister(indx);
+	if (aOpr.checkArrayRange(iOpr))
+	    execEnv.codeCheckArrayRange(this, array, indx, bcPosition);
+	execEnv.codePutArrayFieldLong(this, array, indx, value, bcPosition);
+	code.endBC();
 
-        code.startBC(bcPosition);
-
-        if (aOpr.checkReference()){
-            execEnv.codeCheckReference(this, arrayh, bcPosition);
-            execEnv.codeCheckReference(this, arrayl, bcPosition);
-        }
-
-        Reg indxh = regs.chooseIntRegister(result.high, arrayh);
-        iOpr.translate(indxh);
-        if (aOpr.checkArrayRange(iOpr)) 
-                execEnv.codeCheckArrayRange(this, arrayh, indxh, bcPosition);
-
-        if (datatype == BCBasicDatatype.REFERENCE) 
-                execEnv.codeCheckMagic(this, result.high, bcPosition);
-
-        execEnv.codePutArrayField(this, arrayh, datatype, indxh, result.high, bcPosition);
-        regs.freeIntRegister(indxh);
-
-        Reg indxl = regs.chooseIntRegister(result.low, arrayl);
-        iOpr.translate(indxl);
-        if (aOpr.checkArrayRange(iOpr)) 
-                execEnv.codeCheckArrayRange(this, arrayl, indxl, bcPosition);
-
-        if (datatype == BCBasicDatatype.REFERENCE) 
-                execEnv.codeCheckMagic(this, result.low, bcPosition);
-
-        execEnv.codePutArrayField(this, arrayl, datatype, indxl, result.low, bcPosition);
-        regs.freeIntRegister(indxl);
-        code.endBC();
-
-        regs.freeIntRegister(arrayh);
-        regs.freeIntRegister(arrayl);
+	regs.freeLongRegister(value);
+	regs.freeIntRegister(indx);
+	regs.freeIntRegister(array);
     }
 
     @Override
     public void translate(RegFloat result) throws CompileException {
-        RegFloat fvalue = regs.chooseFloatRegister();
-        rvalue.translate(fvalue);
-        Reg array = regs.chooseIntRegister(null);
-        aOpr.translate(array);
-
-        code.startBC(bcPosition);
-
-        if (aOpr.checkReference())
-            execEnv.codeCheckReference(this, array, bcPosition);
-
-        Reg indx = regs.chooseIntRegister(null);
-        iOpr.translate(indx);
-        if (aOpr.checkArrayRange(iOpr))
-            execEnv.codeCheckArrayRange(this, array, indx, bcPosition);
-
-        Reg ivalue = regs.getIntRegister(Reg.any);
-        regs.allocIntRegister(ivalue, BCBasicDatatype.INT);
-        code.movd(fvalue, ivalue);
-
-        execEnv.codePutArrayField(this, array, datatype, indx, ivalue, bcPosition);
-        regs.freeIntRegister(indx);
-        code.endBC();
-
-        regs.freeFloatRegister(fvalue);
-        regs.freeIntRegister(array);
-        regs.freeIntRegister(ivalue);
+	// the value goes through an int register, see translateValue
+	Reg rval = regs.getIntRegister(Reg.any);
+	translate(rval);
+	regs.freeIntRegister(rval);
     }
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-        throw new CompileException(getLineInfo() + " double translation not implemented!");
+	// array and index first: int registers survive the calls the value may make
+	Reg array = regs.chooseIntRegister(null);
+	aOpr.translate(array);
+	Reg indx = regs.chooseIntRegister(array);
+	iOpr.translate(indx);
+	RegDouble value = regs.chooseDoubleRegister();
+	rvalue.translate(value);
+	regs.readIntRegister(array);
+	regs.readIntRegister(indx);
+
+	code.startBC(bcPosition);
+	if (aOpr.checkReference())
+	    execEnv.codeCheckReference(this, array, bcPosition);
+	if (aOpr.checkArrayRange(iOpr))
+	    execEnv.codeCheckArrayRange(this, array, indx, bcPosition);
+	execEnv.codePutArrayFieldDouble(this, array, indx, value, bcPosition);
+	code.endBC();
+
+	regs.freeDoubleRegister(value);
+	regs.freeIntRegister(indx);
+	regs.freeIntRegister(array);
     }
 }

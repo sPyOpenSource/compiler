@@ -75,4 +75,4 @@
 # -replace:jx/fs/buffercache/BufferCache:buffercache/BufferCache
 #
 #export JCFLAGS = -O -x:long -x:noClassInit -noNullChk -noStackSizeChk -x:32BitArrays -v -v:regs -imcode
-export JCFLAGS = -O -x:32BitArrays
+export JCFLAGS = -O -x:long -x:32BitArrays

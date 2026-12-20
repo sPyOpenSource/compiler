@@ -79,11 +79,17 @@ final  public class IMCast extends IMUnaryOperator {
                 code.endBC();
                 break;
             case 4: // l2f
+                if (!opts.isOption("long")) {
+                    // without -x:long there is no long code to translate
+                    execEnv.codeThrow(this, -11, bcPosition);
+                    break;
+                }
                 Reg64 regL = regs.chooseLongRegister();
                 operant.translate(regL);
                 code.startBC(bcPosition);
+                regs.readLongRegister(regL);
                 regs.writeFloatRegister(result);
-                code.cvtsi2ss(regL.low, result);
+                code.long2float(regL, result);
                 regs.freeLongRegister(regL);
                 code.endBC();
                 break;
@@ -114,11 +120,16 @@ final  public class IMCast extends IMUnaryOperator {
                 code.endBC();
                 break;
             case 5: // l2d
+                if (!opts.isOption("long")) {
+                    execEnv.codeThrow(this, -11, bcPosition);
+                    break;
+                }
                 Reg64 regL = regs.chooseLongRegister();
                 operant.translate(regL);
                 code.startBC(bcPosition);
+                regs.readLongRegister(regL);
                 regs.writeDoubleRegister(result);
-                code.cvtsi2sd(regL.low, result);
+                code.long2double(regL, result);
                 regs.freeLongRegister(regL);
                 code.endBC();
                 break;
@@ -174,10 +185,26 @@ final  public class IMCast extends IMUnaryOperator {
 		regs.freeIntRegister(reg64.low);
 	    }
 	    break;
-	case 6: // f2i 
-	case 9: // d2i
-	    execEnv.codeThrow(this, -11, bcPosition);
-	    //throw new CompileException("cast d2i and f2i -- not implemented yet!");
+	case 6: { // f2i
+	    RegFloat regF = regs.chooseFloatRegister();
+	    operant.translate(regF);
+	    code.startBC(bcPosition);
+	    regs.allocIntRegister(result, BCBasicDatatype.INT);
+	    code.f2i(regF, result);
+	    regs.freeFloatRegister(regF);
+	    code.endBC();
+	    break;
+	}
+	case 9: { // d2i
+	    RegDouble regD = regs.chooseDoubleRegister();
+	    operant.translate(regD);
+	    code.startBC(bcPosition);
+	    regs.allocIntRegister(result, BCBasicDatatype.INT);
+	    code.d2i(regD, result);
+	    regs.freeDoubleRegister(regD);
+	    code.endBC();
+	    break;
+	}
 	    // i2<x>
 	case 12: // i2b
 	    if (result.value != 0) {
@@ -220,7 +247,7 @@ final  public class IMCast extends IMUnaryOperator {
  	switch (shortOpr) {
 	case 0: // i2l
 	    if (!opts.isOption("long")) {
-		Debug.out.println("warn: int cast to long not supported use -x:long");
+		System.out.println("warn: int cast to long not supported use -x:long");
 		execEnv.codeThrow(this,-11,bcPosition);
 		return;
 	    }	    
@@ -242,12 +269,26 @@ final  public class IMCast extends IMUnaryOperator {
 		regs.freeLongRegister(tmp);
 	    }
 	    break;
-	case 7: // f2l
-	    execEnv.codeThrow(this,-11,bcPosition);
+	case 7: { // f2l
+	    RegFloat regF = regs.chooseFloatRegister();
+	    operant.translate(regF);
+	    code.startBC(bcPosition);
+	    regs.allocLongRegister(result);
+	    code.float2long(regF, result);
+	    regs.freeFloatRegister(regF);
+	    code.endBC();
 	    break;
-	case 10: //d2l
-	    execEnv.codeThrow(this,-11,bcPosition);
+	}
+	case 10: { // d2l
+	    RegDouble regD = regs.chooseDoubleRegister();
+	    operant.translate(regD);
+	    code.startBC(bcPosition);
+	    regs.allocLongRegister(result);
+	    code.double2long(regD, result);
+	    regs.freeDoubleRegister(regD);
+	    code.endBC();
 	    break;
+	}
 	default:
 	    throw new CompileException(getLineInfo()+": unknown cast!");
 	}

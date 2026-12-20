@@ -88,11 +88,18 @@ final public class IMShiftLeft extends IMBitOperator {
     public void translate(Reg64 result) throws CompileException {
     if (datatype!=BCBasicDatatype.LONG) throw new Error();
     if (rOpr.isConstant()) {
-        IMConstant rcOpr = (IMConstant)rOpr;
+        // Java uses the low 6 bits of the count; shld/shl only the low 5
+        int count = ((IMConstant)rOpr).getIntValue() & 63;
         lOpr.translate(result);
         regs.writeLongRegister(result);
-        code.shld(rcOpr.getIntValue(), result.low, result.high);
-        code.shll(rcOpr.getIntValue(), result.low);
+        if (count >= 32) {
+            code.movl(result.low, result.high);
+            code.xorl(result.low, result.low);
+            if (count > 32) code.shll(count - 32, result.high);
+        } else if (count > 0) {
+            code.shld(count, result.low, result.high);
+            code.shll(count, result.low);
+        }
     } else {
         execEnv.codeLongShl(this, lOpr, rOpr, result, bcPosition);
     }

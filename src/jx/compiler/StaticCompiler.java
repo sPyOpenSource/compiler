@@ -191,12 +191,17 @@ public class StaticCompiler implements ClassFinder {
                             } else {
                                 libdata.add(data);
                             }
+                        } catch (IOException | RuntimeException e) {
+                            // Say which class it is; a jar that is still being written looks like this too
+                            throw new IOException("cannot read " + name + " from " + in + ": " + e, e);
                         }
                     }
                 }
-            } catch (NullPointerException e){
+            } catch (IOException | RuntimeException e){
+                // Stop: going on would write a library without these classes
                 Msg.error("Exception while reading domain zip: " + e.getMessage());
                 if (Msg.debugEnabled()) e.printStackTrace();
+                throw e;
             }
 	}
 

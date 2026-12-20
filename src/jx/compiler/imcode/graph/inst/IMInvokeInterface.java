@@ -89,4 +89,33 @@ final public class IMInvokeInterface extends IMMultiOperant {
 	stat.invoke_interface();
 	execEnv.codeInterfaceCallLong(this, cpEntry, obj, args, datatype, result, bcPosition);
     }
+
+    @Override
+    public void translate(RegFloat result) throws CompileException {
+	// A float result comes back in eax, like an int (see IMReturn), so
+	// the call goes the same way as one that returns an int, and also
+	// works for native methods and portals.
+	Reg bits = regs.chooseIntRegister(null);
+	translate(bits);
+	regs.readIntRegister(bits);
+	code.startBC(bcPosition);
+	regs.writeFloatRegister(result);
+	code.movd(bits, result);
+	code.endBC();
+	regs.freeIntRegister(bits);
+    }
+
+    @Override
+    public void translate(RegDouble result) throws CompileException {
+	// A double result comes back in xmm0 (see IMReturn). The call itself
+	// goes the way of one that returns an int; eax means nothing here.
+	Reg ignored = regs.chooseIntRegister(null);
+	translate(ignored);
+	regs.freeIntRegister(ignored);
+	code.startBC(bcPosition);
+	regs.writeDoubleRegister(result);
+	code.movsd(RegDouble.xmm0, result);
+	code.endBC();
+    }
+
 }

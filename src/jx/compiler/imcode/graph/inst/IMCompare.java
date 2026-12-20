@@ -46,33 +46,35 @@ final  public class IMCompare extends IMBinaryOperator {
         execEnv.codeLongCompare(this, lOpr, rOpr, result, bcPosition);
         return ;
     }
-    execEnv.codeThrow(this,-11,bcPosition);
+    switch (bytecode) {
+        case Opcodes.FCMPL:
+        case Opcodes.FCMPG: {
+            RegFloat a = regs.chooseFloatRegister();
+            RegFloat b = translateFloatOperands(lOpr, rOpr, a);
+            code.startBC(bcPosition);
+            regs.allocIntRegister(result, BCBasicDatatype.INT);
+            code.ucomiss(b, a);
+            code.floatCompareResult(result, bytecode == Opcodes.FCMPL ? -1 : 1);
+            regs.freeFloatRegister(b);
+            regs.freeFloatRegister(a);
+            code.endBC();
+            return;
+        }
+        case Opcodes.DCMPL:
+        case Opcodes.DCMPG: {
+            RegDouble a = regs.chooseDoubleRegister();
+            RegDouble b = translateDoubleOperands(lOpr, rOpr, a);
+            code.startBC(bcPosition);
+            regs.allocIntRegister(result, BCBasicDatatype.INT);
+            code.ucomisd(b, a);
+            code.floatCompareResult(result, bytecode == Opcodes.DCMPL ? -1 : 1);
+            regs.freeDoubleRegister(b);
+            regs.freeDoubleRegister(a);
+            code.endBC();
+            return;
+        }
+        default:
+            execEnv.codeThrow(this,-11,bcPosition);
     }
-
-    @Override
-    public void translate(RegFloat result) throws CompileException {
-        RegFloat reg;
-        lOpr.translate(result);
-        reg = regs.chooseFloatRegister();
-        rOpr.translate(reg);
-        code.startBC(bcPosition);
-        regs.writeFloatRegister(result);
-        code.fcmps(reg, result);
-        regs.freeFloatRegister(reg);
-        code.endBC();
     }
-
-    @Override
-    public void translate(RegDouble result) throws CompileException {
-        RegDouble reg;
-        lOpr.translate(result);
-        reg = regs.chooseDoubleRegister();
-        rOpr.translate(reg);
-        code.startBC(bcPosition);
-        regs.writeDoubleRegister(result);
-        code.fcmpsd(reg, result);
-        regs.freeDoubleRegister(reg);
-        code.endBC();
-    }
-    
 }

@@ -183,26 +183,30 @@ public class IMInvoke extends IMMultiOperant {
 
     @Override
     public void translate(RegFloat result) throws CompileException {
-	// Float-returning invoke: callee returns in xmm0 (x86 calling convention).
-	// Static methods use codeStaticCall, virtual methods use codeVirtualCall.
-	// Both return the float result in xmm0.
-	if (bytecode == Opcodes.INVOKESTATIC) {
-	    execEnv.codeStaticCall(this, cpEntry, args, datatype, Reg.eax, bcPosition);
-	} else {
-	    execEnv.codeVirtualCall(this, cpEntry, obj, args, datatype, Reg.eax, bcPosition);
-	}
-	code.movss(RegFloat.xmm0, result);
+	// A float result comes back in eax, like an int (see IMReturn), so
+	// the call goes the same way as one that returns an int, and also
+	// works for native methods and portals.
+	Reg bits = regs.chooseIntRegister(null);
+	translate(bits);
+	regs.readIntRegister(bits);
+	code.startBC(bcPosition);
+	regs.writeFloatRegister(result);
+	code.movd(bits, result);
+	code.endBC();
+	regs.freeIntRegister(bits);
     }
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	// Double-returning invoke: callee returns in xmm0.
-	if (bytecode == Opcodes.INVOKESTATIC) {
-	    execEnv.codeStaticCall(this, cpEntry, args, datatype, Reg.eax, bcPosition);
-	} else {
-	    execEnv.codeVirtualCall(this, cpEntry, obj, args, datatype, Reg.eax, bcPosition);
-	}
+	// A double result comes back in xmm0 (see IMReturn). The call itself
+	// goes the way of one that returns an int; eax means nothing here.
+	Reg ignored = regs.chooseIntRegister(null);
+	translate(ignored);
+	regs.freeIntRegister(ignored);
+	code.startBC(bcPosition);
+	regs.writeDoubleRegister(result);
 	code.movsd(RegDouble.xmm0, result);
+	code.endBC();
     }
 
     private IMNode inlineSmallMethod(BCMethodWithCode bcMethod, CodeContainer inlineCode,CodeVector iCode,int depth) throws CompileException {

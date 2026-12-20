@@ -65,6 +65,8 @@ final public class IMGetStatic extends IMOperant {
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	code.startBC(bcPosition);
+	execEnv.codeGetStaticFieldDouble(this, cpEntry, result, bcPosition);
+	code.endBC();
     }
 }

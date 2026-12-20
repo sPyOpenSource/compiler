@@ -70,7 +70,7 @@ final public class IMPutField extends IMOperant  {
 	Reg value =regs.chooseIntRegister(null);
 	Reg refObj=regs.chooseIntRegister(value);
 
-	rvalue.translate(value);
+	translateValue(rvalue, value);
 	obj.translate(refObj);
 	regs.readIntRegister(value);
 
@@ -116,32 +116,28 @@ final public class IMPutField extends IMOperant  {
 
     @Override
     public void translate(RegFloat result) throws CompileException {
-	// Float field store: translate rvalue into a float register, then move
-	// the float bits to an int register for storage via codePutField.
-	RegFloat fvalue = regs.chooseFloatRegister();
-	rvalue.translate(fvalue);
-	Reg refObj = regs.chooseIntRegister(null);
-	obj.translate(refObj);
-
-	code.startBC(bcPosition);
-
-	if (obj.checkReference())
-	    execEnv.codeCheckReference(this, refObj, bcPosition);
-
-	Reg ivalue = regs.getIntRegister(Reg.any);
-	regs.allocIntRegister(ivalue, BCBasicDatatype.INT);
-	code.movd(fvalue, ivalue);
-
-	execEnv.codePutField(this, cpEntry, refObj, ivalue, bcPosition);
-	code.endBC();
-
-	regs.freeFloatRegister(fvalue);
-	regs.freeIntRegister(refObj);
-	regs.freeIntRegister(ivalue);
+	// the value goes through an int register, see translateValue
+	Reg rval = regs.getIntRegister(Reg.any);
+	translate(rval);
+	regs.freeIntRegister(rval);
     }
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	// the object first: int registers survive the calls the value may make
+	Reg refObj = regs.chooseIntRegister(null);
+	obj.translate(refObj);
+	RegDouble value = regs.chooseDoubleRegister();
+	rvalue.translate(value);
+	regs.readIntRegister(refObj);
+
+	code.startBC(bcPosition);
+	if (obj.checkReference())
+	    execEnv.codeCheckReference(this, refObj, bcPosition);
+	execEnv.codePutFieldDouble(this, cpEntry, refObj, value, bcPosition);
+	code.endBC();
+
+	regs.freeDoubleRegister(value);
+	regs.freeIntRegister(refObj);
     }
 }

@@ -191,6 +191,9 @@ final public class IMStoreLocalVariable extends IMVarAccess  {
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	operant.translate(result);
+	code.startBC(bcPosition);
+	regs.writeDoubleRegisterToSlot(result, lvar);
+	code.endBC();
     }
 }

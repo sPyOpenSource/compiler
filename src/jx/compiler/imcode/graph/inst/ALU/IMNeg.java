@@ -65,7 +65,7 @@ final  public class IMNeg extends IMUnaryOperator {
         reg = regs.chooseFloatRegister();
         code.startBC(bcPosition);
         regs.writeFloatRegister(result);
-        code.negss(result); 
+        code.negss(result, reg); 
         regs.freeFloatRegister(reg);
         code.endBC();
     }
@@ -77,7 +77,7 @@ final  public class IMNeg extends IMUnaryOperator {
         reg = regs.chooseDoubleRegister();
         code.startBC(bcPosition);
         regs.writeDoubleRegister(result);
-        code.negsd(result);
+        code.negsd(result, reg);
         regs.freeDoubleRegister(reg);
         code.endBC();
     }

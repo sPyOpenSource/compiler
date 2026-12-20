@@ -51,7 +51,14 @@ public class MethodStackFrame {
 
     for (int i = 0; i < argTypes.length; i++) {
         stack[ARGS].add(new LocalVariable(ARGS, argTypes[i], offsetArgs));
-        offsetArgs += (BCBasicDatatype.sizeInWords(argTypes[i]) * 4);
+        offsetArgs += 4;
+        if (BCBasicDatatype.sizeInWords(argTypes[i]) == 2) {
+            // Bytecode gives a long or double argument two local variable
+            // numbers. The second word gets its own (unused) entry, so that
+            // the entries keep the same numbers as in the bytecode.
+            stack[ARGS].add(new LocalVariable(ARGS, -2, offsetArgs));
+            offsetArgs += 4;
+        }
     }
 
     numberOfOperants = 0;
@@ -433,8 +440,22 @@ public class MethodStackFrame {
     LocalVariable var = vars.elementAt(varIndex);
 
     var.setDatatype(datatype);
+    growSlot(var, datatype);
 
     return var;
+    }
+
+    /**
+       A slot that was made for a one word value and is now also used for a
+       long or double gets two words (see RegManager.doubleBase). This runs
+       while the code graph is built, before any offset is used.
+    */
+    private void growSlot(LocalVariable var, int datatype) {
+    int words = BCBasicDatatype.sizeInWords(datatype);
+    if (var.size < words) {
+        var.size = words;
+        reallocStack = true;
+    }
     }
 
     public int getNewLocalVar(int datatype) {
@@ -544,6 +565,7 @@ public class MethodStackFrame {
 
     LocalVariable var = vars.elementAt(varIndex);
     var.setDatatype(datatype);
+    growSlot(var, datatype);
     return var;    
     }
 
@@ -556,7 +578,8 @@ public class MethodStackFrame {
 
     for (int i=0;i<ssize;i++) {
         var = vars.elementAt(i);
-        if (var.unused) {
+        // a slot made for a one word value is too small for a long or double
+        if (var.unused && var.size >= BCBasicDatatype.sizeInWords(datatype)) {
         var.unused = false;
         var.setDatatype(datatype);
         return var;

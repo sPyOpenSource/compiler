@@ -112,135 +112,206 @@ public final class BinaryCodeIA32 {
     
     /**
         SSE Float/Double Instructions
+
+        Scalar single (float) instructions carry the F3 prefix, scalar double
+        instructions the F2 prefix. Without the prefix the CPU executes the
+        packed form, which works on four floats or two doubles.
      */
-    public void addss(RegFloat src, RegFloat des) {
+    private void sse(int prefix, int opcode, int reg, Opr rm) {
 	realloc();
-	insertByte(0xF3);
+	if (prefix != 0) insertByte(prefix);
 	insertByte(0x0F);
-	insertByte(0x58);
-	insertModRM(des.value, src);
+	insertByte(opcode);
+	insertModRM(reg, rm);
     }
 
-    public void addsd(RegDouble src, RegDouble des) {
+    /** register to register form with an explicit ModRM byte */
+    private void sseRR(int prefix, int opcode, int reg, int rm) {
 	realloc();
+	if (prefix != 0) insertByte(prefix);
 	insertByte(0x0F);
-	insertByte(0x58);
-	insertModRM(des.value, src);
+	insertByte(opcode);
+	insertByte(0xC0 | ((reg & 7) << 3) | (rm & 7));
     }
 
-    public void subss(RegFloat src, RegFloat des) {
+    public void addss(RegFloat src, RegFloat des)   { sse(0xF3, 0x58, des.value, src); }
+    public void addsd(RegDouble src, RegDouble des) { sse(0xF2, 0x58, des.value, src); }
+    public void subss(RegFloat src, RegFloat des)   { sse(0xF3, 0x5C, des.value, src); }
+    public void subsd(RegDouble src, RegDouble des) { sse(0xF2, 0x5C, des.value, src); }
+    public void mulss(RegFloat src, RegFloat des)   { sse(0xF3, 0x59, des.value, src); }
+    public void mulsd(RegDouble src, RegDouble des) { sse(0xF2, 0x59, des.value, src); }
+    public void divss(RegFloat src, RegFloat des)   { sse(0xF3, 0x5E, des.value, src); }
+    public void divsd(RegDouble src, RegDouble des) { sse(0xF2, 0x5E, des.value, src); }
+
+    /** des = des % src, as Java defines it (truncating, like C fmod) */
+    public void fremss(RegFloat src, RegFloat des)   { frem(src.value, des.value, false); }
+    public void fremsd(RegDouble src, RegDouble des) { frem(src.value, des.value, true); }
+
+    /**
+       SSE has no remainder instruction, so this goes through the x87 unit:
+       both values are stored below esp, loaded onto the x87 stack, and
+       fprem runs until the C2 flag says the reduction is complete.
+    */
+    private void frem(int src, int des, boolean dbl) {
+	final int size = dbl ? 8 : 4;          // bytes per value
+	final int sw = 2 * size;               // offset of the x87 status word
+	final int prefix = dbl ? 0xF2 : 0xF3;
+	final int fldOp = dbl ? 0xDD : 0xD9;   // fld/fstp m64 or m32
 	realloc();
-	insertByte(0x0F);
-	insertByte(0x5C);
-	insertModRM(des.value, src);
+	insertByte(0x83); insertByte(0xEC); insertByte(sw + 4);          // sub esp, sw+4
+	// movs[sd] [esp+size], src
+	insertByte(prefix); insertByte(0x0F); insertByte(0x11);
+	insertByte(0x44 | ((src & 7) << 3)); insertByte(0x24); insertByte(size);
+	// movs[sd] [esp], des
+	insertByte(prefix); insertByte(0x0F); insertByte(0x11);
+	insertByte(0x04 | ((des & 7) << 3)); insertByte(0x24);
+	insertByte(fldOp); insertByte(0x44); insertByte(0x24); insertByte(size); // fld [esp+size]
+	insertByte(fldOp); insertByte(0x04); insertByte(0x24);                   // fld [esp]
+	insertByte(0xD9); insertByte(0xF8);                                      // l: fprem
+	insertByte(0xDD); insertByte(0x7C); insertByte(0x24); insertByte(sw);    // fnstsw [esp+sw]
+	insertByte(0xF6); insertByte(0x44); insertByte(0x24); insertByte(sw + 1); insertByte(0x04); // test byte [esp+sw+1], 4 (C2)
+	insertByte(0x75); insertByte(-13);                                       // jnz l
+	insertByte(0xDD); insertByte(0xD9);                                      // fstp st(1)
+	insertByte(fldOp); insertByte(0x1C); insertByte(0x24);                   // fstp [esp]
+	// movs[sd] des, [esp]
+	insertByte(prefix); insertByte(0x0F); insertByte(0x10);
+	insertByte(0x04 | ((des & 7) << 3)); insertByte(0x24);
+	insertByte(0x83); insertByte(0xC4); insertByte(sw + 4);          // add esp, sw+4
     }
 
-    public void subsd(RegDouble src, RegDouble des) {
+    /** reg = -reg; tmp is overwritten with the sign mask */
+    public void negss(RegFloat reg, RegFloat tmp) {
+	sseRR(0x66, 0x76, tmp.value, tmp.value);    // pcmpeqd tmp, tmp (all ones)
 	realloc();
-	insertByte(0x0F);
-	insertByte(0x5C);
-	insertModRM(des.value, src);
+	insertByte(0x66); insertByte(0x0F); insertByte(0x72);
+	insertByte(0xC0 | (6 << 3) | (tmp.value & 7)); insertByte(31); // pslld tmp, 31
+	sseRR(0, 0x57, reg.value, tmp.value);       // xorps reg, tmp
     }
 
-    public void mulss(RegFloat src, RegFloat des) {
+    public void negsd(RegDouble reg, RegDouble tmp) {
+	sseRR(0x66, 0x76, tmp.value, tmp.value);    // pcmpeqd tmp, tmp
 	realloc();
-	insertByte(0xF3);
-	insertByte(0x0F);
-	insertByte(0x59);
-	insertModRM(des.value, src);
+	insertByte(0x66); insertByte(0x0F); insertByte(0x73);
+	insertByte(0xC0 | (6 << 3) | (tmp.value & 7)); insertByte(63); // psllq tmp, 63
+	sseRR(0x66, 0x57, reg.value, tmp.value);    // xorpd reg, tmp
     }
 
-    public void mulsd(RegDouble src, RegDouble des) {
+    /** compares a with b and sets ZF, PF and CF (PF means unordered: a NaN) */
+    public void ucomiss(RegFloat b, RegFloat a)   { sse(0, 0x2E, a.value, b); }
+    public void ucomisd(RegDouble b, RegDouble a) { sse(0x66, 0x2E, a.value, b); }
+
+    /**
+       After ucomis[sd]: result = -1, 0 or 1 like fcmp/dcmp; nanValue is what
+       a NaN operand gives (-1 for fcmpl/dcmpl, 1 for fcmpg/dcmpg).
+       mov does not change the flags, so they can be tested one after another.
+    */
+    public void floatCompareResult(Reg result, int nanValue) {
+	final int r = result.value & 7;
 	realloc();
-	insertByte(0x0F);
-	insertByte(0x59);
-	insertModRM(des.value, src);
+	insertByte(0xB8 + r); insertConst4(nanValue);  // mov r, nan
+	insertByte(0x7A); insertByte(19);              // jp end
+	insertByte(0xB8 + r); insertConst4(-1);        // mov r, -1
+	insertByte(0x72); insertByte(12);              // jb end
+	insertByte(0xB8 + r); insertConst4(1);         // mov r, 1
+	insertByte(0x77); insertByte(5);               // ja end
+	insertByte(0xB8 + r); insertConst4(0);         // mov r, 0
+    }                                              // end:
+
+    public void cvtsd2ss(RegDouble src, RegFloat des) { sse(0xF2, 0x5A, des.value, src); }
+    public void cvtss2sd(RegFloat src, RegDouble des) { sse(0xF3, 0x5A, des.value, src); }
+    public void cvtsi2sd(Reg src, RegDouble des)      { sse(0xF2, 0x2A, des.value, src); }
+    public void cvtsi2ss(Reg src, RegFloat des)       { sse(0xF3, 0x2A, des.value, src); }
+
+    /*
+       long <-> float/double go through the x87 unit, which loads and stores
+       64 bit integers. The value is passed through 8 bytes below esp.
+    */
+
+    private void bytes(int... values) {
+	realloc();
+	for (int v : values) insertByte(v);
     }
 
-    public void divss(RegFloat src, RegFloat des) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x5E);
-	insertModRM(des.value, src);
+    /** des = (float) src or (double) src */
+    public void long2float(Reg64 src, RegFloat des)  { long2real(src, des.value, false); }
+    public void long2double(Reg64 src, RegDouble des) { long2real(src, des.value, true); }
+
+    private void long2real(Reg64 src, int xmm, boolean dbl) {
+	bytes(0x50 + (src.high.value & 7));          // push high
+	bytes(0x50 + (src.low.value & 7));           // push low
+	bytes(0xDF, 0x2C, 0x24);                     // fild qword [esp]
+	if (dbl) {
+	    bytes(0xDD, 0x1C, 0x24);                 // fstp qword [esp]
+	    bytes(0xF2, 0x0F, 0x10, 0x04 | ((xmm & 7) << 3), 0x24); // movsd xmm, [esp]
+	} else {
+	    bytes(0xD9, 0x1C, 0x24);                 // fstp dword [esp]
+	    bytes(0xF3, 0x0F, 0x10, 0x04 | ((xmm & 7) << 3), 0x24); // movss xmm, [esp]
+	}
+	bytes(0x83, 0xC4, 0x08);                     // add esp, 8
     }
 
-    public void divsd(RegDouble src, RegDouble des) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x5E);
-	insertModRM(des.value, src);
-    }
+    /** des = (long) src, as Java defines it: truncating, NaN gives 0, too large values saturate */
+    public void float2long(RegFloat src, Reg64 des)  { real2long(src.value, des, false); }
+    public void double2long(RegDouble src, Reg64 des) { real2long(src.value, des, true); }
 
-    public void fremss(RegFloat src, RegFloat des) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x5D);
-	insertModRM(des.value, src);
-    }
+    private void real2long(int xmm, Reg64 des, boolean dbl) {
+	final int lo = des.low.value & 7;
+	final int hi = des.high.value & 7;
+	final int p = dbl ? 1 : 0;                   // the 66 prefix of the double forms
 
-    public void fremsd(RegDouble src, RegDouble des) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x5D);
-	insertModRM(des.value, src);
-    }
+	bytes(0x83, 0xEC, 0x08);                     // sub esp, 8
+	if (dbl) {
+	    bytes(0xF2, 0x0F, 0x11, 0x04 | ((xmm & 7) << 3), 0x24); // movsd [esp], xmm
+	    bytes(0xDD, 0x04, 0x24);                 // fld qword [esp]
+	} else {
+	    bytes(0xF3, 0x0F, 0x11, 0x04 | ((xmm & 7) << 3), 0x24); // movss [esp], xmm
+	    bytes(0xD9, 0x04, 0x24);                 // fld dword [esp]
+	}
+	bytes(0xDD, 0x0C, 0x24);                     // fisttp qword [esp] (truncates, SSE3)
+	bytes(0x58 + lo);                            // pop low
+	bytes(0x58 + hi);                            // pop high
 
-    public void negss(RegFloat reg) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x57);
-	insertModRM(reg.value, reg);
-    }
+	// 0x8000000000000000 means NaN or out of range (or exactly -2^63, which stays)
+	final int nanPart = 5 + 5;                                   // mov lo,0; mov hi,0
+	final int signPart = (3 + p) + 3 + 5 + 2 + 1 + 2;            // movmsk, and, mov, add, dec, jmp
+	final int checkNaN = (3 + p) + 2;                            // ucomis, jp
+	bytes(0x81, 0xF8 | hi); insertConst4(0x80000000);           // cmp hi, 0x80000000
+	bytes(0x75, 2 + 2 + checkNaN + signPart + nanPart);         // jne end
+	bytes(0x85, 0xC0 | (lo << 3) | lo);                         // test lo, lo
+	bytes(0x75, checkNaN + signPart + nanPart);                 // jne end
+	sseRR(dbl ? 0x66 : 0, 0x2E, xmm, xmm);                       // ucomis[sd] x, x
+	bytes(0x7A, signPart);                                       // jp nan
+	sseRR(dbl ? 0x66 : 0, 0x50, lo, xmm);                        // movmskp[sd] lo, x (bit 0 = sign)
+	bytes(0x83, 0xE0 | lo, 1);                                   // and lo, 1
+	bytes(0xB8 + hi); insertConst4(0x7fffffff);                 // mov hi, 0x7fffffff
+	bytes(0x01, 0xC0 | (lo << 3) | hi);                         // add hi, lo: 0x7fffffff or 0x80000000
+	bytes(0x48 + lo);                                            // dec lo: 0xffffffff or 0
+	bytes(0xEB, nanPart);                                        // jmp end
+	bytes(0xB8 + lo); insertConst4(0);                          // nan: mov lo, 0
+	bytes(0xB8 + hi); insertConst4(0);                          //      mov hi, 0
+    }                                                                // end:
 
-    public void negsd(RegDouble reg) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x57);
-	insertModRM(reg.value, reg);
-    }
+    /** float to int as Java defines it: truncating, NaN gives 0, too large values saturate */
+    public void f2i(RegFloat src, Reg des)  { toInt(src.value, des, false); }
+    public void d2i(RegDouble src, Reg des) { toInt(src.value, des, true); }
 
-    public void fcmps(RegFloat src, RegFloat des) {
+    private void toInt(int x, Reg des, boolean dbl) {
+	final int r = des.value & 7;
+	sseRR(dbl ? 0xF2 : 0xF3, 0x2C, r, x);             // cvtts[sd]2si r, x
 	realloc();
-	insertByte(0x0F);
-	insertByte(0xBC);
-	insertModRM(des.value, src);
-    }
-
-    public void fcmpsd(RegDouble src, RegDouble des) {
+	// 0x80000000 means NaN or out of range (or exactly -2^31, which stays)
+	insertByte(0x81); insertByte(0xC0 | (7 << 3) | r); insertConst4(0x80000000); // cmp r, 0x80000000
+	final int p = dbl ? 1 : 0;                         // the 66 prefix of the double forms
+	insertByte(0x75); insertByte(22 + 2 * p);          // jne end
+	sseRR(dbl ? 0x66 : 0, 0x2E, x, x);                 // ucomis[sd] x, x
 	realloc();
-	insertByte(0x0F);
-	insertByte(0xBC);
-	insertModRM(des.value, src);
-    }
-
-    public void cvtsd2ss(RegDouble src, RegFloat des) {
+	insertByte(0xB8 + r); insertConst4(0);             // mov r, 0
+	insertByte(0x7A); insertByte(12 + p);              // jp end (NaN)
+	sseRR(dbl ? 0x66 : 0, 0x50, r, x);                 // movmskp[sd] r, x (bit 0 = sign)
 	realloc();
-	insertByte(0x0F);
-	insertByte(0x2D);
-	insertModRM(des.value, src);
-    }
-
-    public void cvtsi2sd(Reg src, RegDouble des) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x2A);
-	insertModRM(des.value, src);
-    }
-
-    public void cvtss2sd(RegFloat src, RegDouble des) {
-	realloc();
-	insertByte(0x0F);
-	insertByte(0x2D);
-	insertModRM(des.value, src);
-    }
-
-    public void cvtsi2ss(Reg src, RegFloat des) {
-	realloc();
-	insertByte(0xF3);
-	insertByte(0x0F);
-	insertByte(0x2A);
-	insertModRM(des.value, src);
-    }
+	insertByte(0x83); insertByte(0xE0 | r); insertByte(1);          // and r, 1
+	insertByte(0x81); insertByte(0xC0 | r); insertConst4(0x7fffffff); // add r, 0x7fffffff
+    }                                                      // end:
 
     public void movss(Opr src, RegFloat des) {
 	realloc();

@@ -1293,7 +1293,64 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
     @Override
     public void codePutFieldDouble(IMNode node,FieldRefCPEntry fieldRefCPEntry,Reg objRef,RegDouble value,int bcPosition) throws CompileException {
 	int offset = getFieldOffset(fieldRefCPEntry);
+	regs.readIntRegister(objRef);
 	code.movsd(value,objRef.rdisp(offset));
+    }
+
+    private int getStaticFieldOffset(FieldRefCPEntry fieldRefCPEntry) throws CompileException {
+	String className = fieldRefCPEntry.getClassName();
+	BCClassInfo info = classStore.findClass(className).getInfo();
+	int offset = info.classLayout.getFieldOffset(fieldRefCPEntry.getMemberName());
+	if (offset == -1) {
+	    throw new CompileException("Cannot find field " + fieldRefCPEntry.getMemberName() + " in class " + className);
+	}
+	return offset;
+    }
+
+    @Override
+    public void codeGetStaticFieldDouble(IMNode node, FieldRefCPEntry fieldRefCPEntry, RegDouble result, int bcPosition) throws CompileException {
+	int offset = getStaticFieldOffset(fieldRefCPEntry);
+	Reg addr = regs.chooseIntRegister(null);
+	codeGetStaticFieldAddr(node, fieldRefCPEntry.getClassName(), offset, addr);
+	regs.writeDoubleRegister(result);
+	code.movsd(addr.ref(), result);
+	regs.freeIntRegister(addr);
+    }
+
+    @Override
+    public void codePutStaticFieldDouble(IMNode node, FieldRefCPEntry fieldRefCPEntry, RegDouble value, int bcPosition) throws CompileException {
+	int offset = getStaticFieldOffset(fieldRefCPEntry);
+	Reg addr = regs.chooseIntRegister(null);
+	// finding the address calls into the VM, which does not keep xmm registers
+	LocalVariable held = regs.holdXmm(value);
+	codeGetStaticFieldAddr(node, fieldRefCPEntry.getClassName(), offset, addr);
+	regs.unholdXmm(held, value);
+	code.movsd(value, addr.ref());
+	regs.freeIntRegister(addr);
+    }
+
+    @Override
+    public void codePutArrayFieldLong(IMNode node, Reg array, Reg index, Reg64 value, int bcPosition) throws CompileException {
+	regs.readIntRegister(index);
+	regs.readIntRegister(array);
+	regs.readLongRegister(value);
+	code.movl(value.low, array.rdisp(arrayDataStart, index, 8));
+	code.movl(value.high, array.rdisp(arrayDataStart + 4, index, 8));
+    }
+
+    @Override
+    public void codeGetArrayFieldDouble(IMNode node, Reg array, Reg index, RegDouble result, int bcPosition) throws CompileException {
+	regs.readIntRegister(index);
+	regs.readIntRegister(array);
+	regs.writeDoubleRegister(result);
+	code.movsd(array.rdisp(arrayDataStart, index, 8), result);
+    }
+
+    @Override
+    public void codePutArrayFieldDouble(IMNode node, Reg array, Reg index, RegDouble value, int bcPosition) throws CompileException {
+	regs.readIntRegister(index);
+	regs.readIntRegister(array);
+	code.movsd(value, array.rdisp(arrayDataStart, index, 8));
     }
 
     @Override
@@ -1374,6 +1431,18 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 	}	
     }
 
+    /** throws ArithmeticException if the long divisor is zero, like codeCheckDivZero */
+    private void codeCheckLongDivZero(Reg64 divisor, int bcPosition) throws CompileException {
+	if (!opts.doZeroDivChecks()) return;
+	regs.readLongRegister(divisor);
+	Reg bits = regs.chooseIntRegister(divisor.low, divisor.high);
+	regs.allocIntRegister(bits, BCBasicDatatype.INT);
+	code.movl(divisor.low, bits);
+	code.orl(divisor.high, bits);       // zero only if both words are
+	code.je(createExceptionCall(THROW_ArithmeticException, bcPosition));
+	regs.freeIntRegister(bits);
+    }
+
     @Override
     public void codeLongDiv(IMNode node,IMOperant lOpr,IMOperant rOpr,Reg64 result,int bcPosition) throws CompileException {
 	Reg64 reg = regs.getLongRegister(Reg64.eax);
@@ -1384,6 +1453,7 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 
 	reg = regs.getLongRegister(Reg64.eax);
 	rOpr.translate(reg);
+	codeCheckLongDivZero(reg, bcPosition);
 	frame.push(reg);
 	regs.freeLongRegister(reg);
 
@@ -1410,6 +1480,7 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 
 	reg = regs.getLongRegister(Reg64.eax);
 	rOpr.translate(reg);
+	codeCheckLongDivZero(reg, bcPosition);
 	frame.push(reg);
 	regs.freeLongRegister(reg);
 
@@ -2150,6 +2221,47 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 	code.endBC();
     }
 
+    /** a float argument, translated into an int register (see codeVirtualPushArgs) */
+    private Reg floatArgument(IMOperant arg) throws CompileException {
+	RegFloat f = regs.chooseFloatRegister();
+	arg.translate(f);
+	Reg bits = regs.getIntRegister(Reg.any);
+	regs.allocIntRegister(bits, BCBasicDatatype.INT);
+	code.movd(f, bits);
+	regs.freeFloatRegister(f);
+	return bits;
+    }
+
+    /**
+       A double argument that is not a constant or a variable: its value is
+       kept in a temporary slot until it is pushed, because a later argument
+       may call a method, which does not preserve the xmm registers.
+    */
+    private RegDouble doubleArgument(IMOperant arg) throws CompileException {
+	RegDouble d = regs.chooseDoubleRegister();
+	arg.translate(d);
+	d.slot = regs.holdXmm(d);
+	return d;
+    }
+
+    /** pushes a double argument: the high word first, so the low word ends up below it */
+    private void pushDoubleArgument(IMOperant arg, RegDouble held) throws CompileException {
+	int base;
+	if (held != null) {
+	    base = regs.doubleBase(held.slot);
+	} else if (arg.isVariable()) {
+	    base = regs.doubleBase(((IMReadLocalVariable)arg).getLocalVariable());
+	} else {
+	    long bits = Double.doubleToRawLongBits(((IMConstant)arg).getDoubleValue());
+	    frame.push(BCBasicDatatype.INT, (int)(bits >>> 32));
+	    frame.push(BCBasicDatatype.INT, (int)bits);
+	    return;
+	}
+	frame.push(BCBasicDatatype.INT, Reg.ebp.rdisp(base + 4));
+	frame.push(BCBasicDatatype.INT, Reg.ebp.rdisp(base));
+	if (held != null) frame.freeSlot(held.slot);
+    }
+
     public int codeVirtualPushArgs(IMOperant thisPtr, IMOperant[] args, Reg obj, int bcPosition) throws CompileException {
 	RegObj[] results = new RegObj[args.length];
 
@@ -2162,11 +2274,15 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 	    int datatype = args[i].getDatatype();
 	    switch (datatype) {
                 case BCBasicDatatype.FLOAT:
-                case BCBasicDatatype.DOUBLE:
-                    //codeThrow(thisPtr, -11, bcPosition);
+                    // keep the bits in an int register: those are saved
+                    // when a later argument calls a method, xmm registers not
                     if (!(args[i].isConstant() || args[i].isVariable())) {
-                        results[i] = regs.chooseFloatRegister();
-                        args[i].translate(results[i]);
+                        results[i] = floatArgument(args[i]);
+                    }
+                    break;
+                case BCBasicDatatype.DOUBLE:
+                    if (!(args[i].isConstant() || args[i].isVariable())) {
+                        results[i] = doubleArgument(args[i]);
                     }
                     break;
                 case BCBasicDatatype.LONG:
@@ -2202,10 +2318,10 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 	    switch (datatype) {
                 case BCBasicDatatype.FLOAT:
                     if (!(args[i].isConstant() || args[i].isVariable())) {
-                        Reg tmp = regs.chooseIntRegister(null);
-                        code.movd((RegFloat)results[i], tmp);
-                        frame.push(BCBasicDatatype.FLOAT, tmp);
-                        regs.freeIntRegister(tmp);
+                        Reg bits = (Reg)results[i];
+                        regs.readIntRegister(bits);
+                        frame.push(BCBasicDatatype.FLOAT, bits);
+                        regs.freeIntRegister(bits);
                     } else if (args[i].isConstant()) {
                         frame.push(BCBasicDatatype.FLOAT, Float.floatToRawIntBits(((IMConstant)args[i]).getFloatValue()));
                     } else {
@@ -2213,8 +2329,7 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
                     }
                     break;
                 case BCBasicDatatype.DOUBLE:
-                    frame.push(-1,0);
-                    frame.push(-1,0);
+                    pushDoubleArgument(args[i], (RegDouble)results[i]);
                     break;
                 case BCBasicDatatype.LONG:
                     if (opts.isOption("long")) {
@@ -2312,12 +2427,13 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 	    switch (datatype) {
 	    case BCBasicDatatype.FLOAT:
 		if (!(args[i].isConstant() || args[i].isVariable())) {
-		    results[i] = regs.chooseFloatRegister();
-		    args[i].translate(results[i]);
+		    results[i] = floatArgument(args[i]);
 		}
 		break;
 	    case BCBasicDatatype.DOUBLE:
-		code.nop();
+		if (!(args[i].isConstant() || args[i].isVariable())) {
+		    results[i] = doubleArgument(args[i]);
+		}
 		break;
 	    case BCBasicDatatype.LONG:
 		if (opts.isOption("long")) {
@@ -2351,10 +2467,10 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
 	    switch (datatype) {
                 case BCBasicDatatype.FLOAT:
                     if (!(args[i].isConstant() || args[i].isVariable())) {
-                        Reg tmp = regs.chooseIntRegister(null);
-                        code.movd((RegFloat)results[i], tmp);
-                        frame.push(BCBasicDatatype.FLOAT, tmp);
-                        regs.freeIntRegister(tmp);
+                        Reg bits = (Reg)results[i];
+                        regs.readIntRegister(bits);
+                        frame.push(BCBasicDatatype.FLOAT, bits);
+                        regs.freeIntRegister(bits);
                     } else if (args[i].isConstant()) {
                         float fv = ((IMConstant)args[i]).getFloatValue();
                         frame.push(BCBasicDatatype.FLOAT, Float.floatToRawIntBits(fv));
@@ -2363,8 +2479,7 @@ public class ExecEnvironmentIA32 implements ExecEnvironmentInterface {
                     }
                     break;
                 case BCBasicDatatype.DOUBLE:
-                    frame.push(-1, 0);
-                    frame.push(-1, 0);
+                    pushDoubleArgument(args[i], (RegDouble)results[i]);
                     break;
                 case BCBasicDatatype.LONG:
                     if (opts.isOption("long")) {

@@ -66,6 +66,24 @@ public interface ExecEnvironmentInterface {
     public void codePutFieldDouble(IMNode node,FieldRefCPEntry fieldRefCPEntry,Reg objRef,RegDouble value,int bcPosition) throws CompileException;
     public void codePutStaticFieldLong(IMNode node,FieldRefCPEntry fieldRefCpEntry,Reg64 value,int bcPosition) throws CompileException;
 
+    public default void codePutArrayFieldLong(IMNode node,Reg array,Reg index,Reg64 value,int bcPosition) throws CompileException {
+	throw new CompileException("long arrays are not supported by this backend");
+    }
+
+    /* doubles in static fields and arrays; only the IA32 backend has them */
+    public default void codeGetStaticFieldDouble(IMNode node,FieldRefCPEntry fieldRefCpEntry,RegDouble result,int bcPosition) throws CompileException {
+	throw new CompileException("double static fields are not supported by this backend");
+    }
+    public default void codePutStaticFieldDouble(IMNode node,FieldRefCPEntry fieldRefCpEntry,RegDouble value,int bcPosition) throws CompileException {
+	throw new CompileException("double static fields are not supported by this backend");
+    }
+    public default void codeGetArrayFieldDouble(IMNode node,Reg array,Reg index,RegDouble result,int bcPosition) throws CompileException {
+	throw new CompileException("double arrays are not supported by this backend");
+    }
+    public default void codePutArrayFieldDouble(IMNode node,Reg array,Reg index,RegDouble value,int bcPosition) throws CompileException {
+	throw new CompileException("double arrays are not supported by this backend");
+    }
+
     public void codeLongMul(IMNode node,IMOperant lOpr,IMOperant rOpr,Reg64 result,int bcPosition) throws CompileException;
     public void codeLongDiv(IMNode node,IMOperant lOpr,IMOperant rOpr,Reg64 result,int bcPosition) throws CompileException;
     public void codeLongRem(IMNode node,IMOperant lOpr,IMOperant rOpr,Reg64 result,int bcPosition) throws CompileException;

@@ -314,12 +314,10 @@ public class IMBasicBlock extends IMNode {
                     }
                     break;
                 case BCBasicDatatype.DOUBLE:
-                    if (opts.isOption("long")) {
-                        RegDouble rd = regs.chooseDoubleRegister();
-                        node.translate(rd);
-                        regs.freeDoubleRegister(rd);
-                    } else {
-                        code.nop();
+                    {
+                    RegDouble rd = regs.chooseDoubleRegister();
+                    node.translate(rd);
+                    regs.freeDoubleRegister(rd);
                     }
                     break;
                 case BCBasicDatatype.LONG: 

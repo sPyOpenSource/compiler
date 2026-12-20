@@ -169,10 +169,7 @@ final  public class IMSub extends IMBinaryOperator {
 
     @Override
     public void translate(RegFloat result) throws CompileException {
-        RegFloat reg;
-        lOpr.translate(result);
-        reg = regs.chooseFloatRegister();
-        rOpr.translate(reg);
+        RegFloat reg = translateFloatOperands(lOpr, rOpr, result);
         code.startBC(bcPosition);
         regs.writeFloatRegister(result);
         code.subss(reg, result);
@@ -182,10 +179,7 @@ final  public class IMSub extends IMBinaryOperator {
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-        RegDouble reg;
-        lOpr.translate(result);
-        reg = regs.chooseDoubleRegister();
-        rOpr.translate(reg);
+        RegDouble reg = translateDoubleOperands(lOpr, rOpr, result);
         code.startBC(bcPosition);
         regs.writeDoubleRegister(result);
         code.subsd(reg, result);

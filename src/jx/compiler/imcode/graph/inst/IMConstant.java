@@ -226,16 +226,14 @@ final public class IMConstant extends IMOperant {
 	code.startBC(bcPosition);
 	long bits = cpEntry == null ? Double.doubleToLongBits((double)value)
 	    : Double.doubleToLongBits(getDoubleValue());
+	// built in a temporary slot: SSE has no 64 bit immediate load
 	LocalVariable slot = frame.getFreeTempSlot(BCBasicDatatype.DOUBLE);
-	int offset = frame.getOffset(slot);
-	Reg tmp = regs.getIntRegister(Reg.any);
-	regs.allocIntRegister(tmp, BCBasicDatatype.INT);
-	code.movl((int)(bits & 0xffffffff), tmp);
-	code.movl(tmp, Ref.ebp.disp(offset));
-	code.movl((int)((bits >>> 32) & 0xffffffff), tmp);
-	code.movl(tmp, Ref.ebp.disp(offset + 4));
-	code.movsd(Ref.ebp.disp(offset), result);
-	regs.freeIntRegister(tmp);
+	int base = regs.doubleBase(slot);
+	code.movl((int)bits, Ref.ebp.disp(base));
+	code.movl((int)(bits >>> 32), Ref.ebp.disp(base + 4));
+	regs.writeDoubleRegister(result);
+	code.movsd(Ref.ebp.disp(base), result);
+	frame.freeSlot(slot);
 	code.endBC();
     }
 }

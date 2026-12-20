@@ -51,7 +51,7 @@ final public class Reg64 implements RegObj, Cloneable {
 	} else if (low.equals(Reg.ebx)) {
 	    return new Reg64(low,Reg.ecx.getClone());
 	} else if (low.equals(Reg.esi)) {
-	    return new Reg64(low,Reg.edx.getClone());
+	    return new Reg64(low,Reg.edi.getClone());   // the pairs are eax:edx, ebx:ecx, esi:edi
 	}
 	return null;
     }
@@ -62,9 +62,10 @@ final public class Reg64 implements RegObj, Cloneable {
     }
 
     @Override
+    /** high word first, so that the low word ends up at the lower address */
     public void push(MethodStackFrame frame) {
-	frame.push(BCBasicDatatype.LONG, low);
 	frame.push(BCBasicDatatype.LONG, high);
+	frame.push(BCBasicDatatype.LONG, low);
     }
 
     public boolean equals(Reg64 reg) {

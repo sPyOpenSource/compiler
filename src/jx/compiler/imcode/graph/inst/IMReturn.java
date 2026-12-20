@@ -150,8 +150,11 @@ final public class IMReturn extends IMBranch  {
 
     @Override
     public void translate(RegFloat result) throws CompileException {
+	// floats are returned in eax, like ints
 	if (retValue != null) {
-	    retValue.translate(RegFloat.xmm0);
+	    Reg retval = regs.getIntRegister(Reg.eax);
+	    translateFloatBits(retValue, retval);
+	    regs.freeIntRegister(retval);
 	}
 	if (!ownBasicBlock.isLastBasicBlock()) {
 	    IMBasicBlock epilog = container.getEpilog();
@@ -161,6 +164,16 @@ final public class IMReturn extends IMBranch  {
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	// doubles are returned in xmm0
+	if (retValue != null) {
+	    RegDouble value = regs.chooseDoubleRegister();
+	    retValue.translate(value);
+	    code.movsd(value, RegDouble.xmm0);
+	    regs.freeDoubleRegister(value);
+	}
+	if (!ownBasicBlock.isLastBasicBlock()) {
+	    IMBasicBlock epilog = container.getEpilog();
+	    code.jmp(epilog.getNewJumpTarget());
+	}
     }
 }

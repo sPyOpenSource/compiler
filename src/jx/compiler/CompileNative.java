@@ -38,7 +38,7 @@ public class CompileNative {
 	String jlnname = libdir + "zero.jln";
         
         CompilerOptions opts = getCompilerOptions(null, jlns, null, jlnname, jllname, "JC_CONFIG");
-        compile("zero", opts);
+        //compile("zero", opts);
         
 	jllname = libdir + "jdk0.jll";
         jlnname = libdir + "jdk0.jln";
@@ -157,7 +157,8 @@ public class CompileNative {
         } else if(path.endsWith("wm")){
             domClasses = new String[]{
                 "../test/WM/dist/JavaWM.jar",
-           //     "../test/assets/dist/assets.jar",
+                //"../test/assets/dist/assets.jar",
+                //"/Users/xuyi/Source/Java/lib/flatlaf-extras-1.0.jar",
                 "../test/WM/META"
             };
             libClasses = new String[]{

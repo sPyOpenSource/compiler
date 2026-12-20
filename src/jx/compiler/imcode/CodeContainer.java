@@ -419,6 +419,16 @@ public class CodeContainer implements NativeCodeContainer {
     public void BCParser(BytecodeInputStream bcStream) throws CompileException {
         int current = bcStream.readUnsignedByte();
         if (current == Opcodes.UNUSED) {
+            // 0xba is invokedynamic (lambdas, method references): not
+            // supported, the node throws when it runs. Its four operand
+            // bytes must be read here, or they are taken for instructions.
+            int ip = bcStream.getCurrentPosition() - 1;
+            int cpIndex = bcStream.readUnsignedShort();
+            bcStream.readUnsignedShort(); // always zero
+            InvokeDynamicCPEntry site = (InvokeDynamicCPEntry) cPool.entryAt(cpIndex);
+            NameAndTypeCPEntry nameAndType = (NameAndTypeCPEntry) cPool.entryAt(site.getNameAndTypeIndex());
+            leafMethod = false;
+            insertBCList(new IMInvokeDynamic(this, current, ip, nameAndType.getName(), nameAndType.getTypeDesc()));
             return;
         }
         boolean hasWidePrefix = false;

@@ -124,7 +124,11 @@ final public class IMStoreBlockVariable extends IMVarAccess {
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	lvar.setDatatype(BCBasicDatatype.DOUBLE);
+	operant.translate(result);
+	code.startBC(bcPosition);
+	regs.writeDoubleRegisterToSlot(result, lvar);
+	code.endBC();
     }
 
     public IMReadBlockVariable getReadOperation() {

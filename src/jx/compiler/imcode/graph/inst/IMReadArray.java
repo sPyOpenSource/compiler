@@ -127,6 +127,21 @@ final public class IMReadArray extends IMOperant {
 
     @Override
     public void translate(RegDouble result) throws CompileException {
-	throw new CompileException(getLineInfo() + " double translation not implemented!");
+	Reg array = regs.chooseIntRegister(null);
+	aOpr.translate(array);
+	Reg indx = regs.chooseIntRegister(array);
+	iOpr.translate(indx);
+	regs.readIntRegister(array);
+
+	code.startBC(bcPosition);
+	if (aOpr.checkReference())
+	    execEnv.codeCheckReference(this, array, bcPosition);
+	if (aOpr.checkArrayRange(iOpr))
+	    execEnv.codeCheckArrayRange(this, array, indx, bcPosition);
+	execEnv.codeGetArrayFieldDouble(this, array, indx, result, bcPosition);
+	code.endBC();
+
+	regs.freeIntRegister(indx);
+	regs.freeIntRegister(array);
     }
 }
