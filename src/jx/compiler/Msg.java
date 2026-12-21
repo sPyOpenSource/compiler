@@ -1,6 +1,5 @@
 package jx.compiler;
 
-import java.io.PrintStream;
 import java.util.List;
 import java.util.Locale;
 
@@ -64,6 +63,7 @@ public final class Msg {
      * True when the threshold is at least VERBOSE. Note: this ignores the
      * verbose category list, so uncategorized detail gated behind it may print
      * under -v:&lt;cats&gt;. Prefer {@link #verbose(String, String)} when a category is known.
+     * @return 
      */
     public static boolean verboseEnabled() {
         return threshold >= VERBOSE;
