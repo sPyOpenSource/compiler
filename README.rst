@@ -7,6 +7,6 @@ Build
 -----
 Run following command to get the source code:
 
-	 git clone git://s55969da3.adsl.online.nl/jx/compiler.git
-
+	 git clone https://github.com/sPyOpenSource/compiler.git
+	 
 This is a NetBean projecct.
