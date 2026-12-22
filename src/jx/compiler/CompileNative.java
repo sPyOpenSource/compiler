@@ -38,7 +38,7 @@ public class CompileNative {
 	String jlnname = libdir + "zero.jln";
         
         CompilerOptions opts = getCompilerOptions(null, jlns, null, jlnname, jllname, "JC_CONFIG");
-        //compile("zero", opts);
+        compile("zero", opts);
         
 	jllname = libdir + "jdk0.jll";
         jlnname = libdir + "jdk0.jln";
@@ -257,8 +257,21 @@ public class CompileNative {
         String file6 = "app/isodir/code/boot.rc";
         String file7 = "app/isodir/code/std.keymap";
         String file8 = "app/isodir/code/default.fon";
+        String file9 = "app/isodir/code/backgrnd.ppm";
+        String file10 = "app/isodir/code/vision01.ppm";
+        String file11 = "app/isodir/code/mouse.ppm";
+        String file12 = "app/isodir/code/mouse.png";
+        // The system sounds, made by test/WM/src/SoundPack.java
+        String file13 = "app/isodir/code/javaos_startup.wav";
+        String file14 = "app/isodir/code/javaos_shutdown.wav";
+        String file15 = "app/isodir/code/javaos_click.wav";
+        String file16 = "app/isodir/code/javaos_error.wav";
+        String file17 = "app/isodir/code/javaos_notify.wav";
         
-        final List<String> srcFiles = Arrays.asList(file1, file2, file3, file4, file5, file6, file7, file8);
+        final List<String> srcFiles = Arrays.asList(
+                file1, file2, file3, file4, file5, file12, 
+                file6, file7, file8, file9, file10, file11,
+                file13, file14, file15, file16, file17);
 	Msg.phase("Create ISO");
 
         try {

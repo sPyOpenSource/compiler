@@ -47,7 +47,7 @@ InitLib      = init2.jll
 Args         = 
 
 [Component AWTTest]
-StartClass    = test/wm/Main
+StartClass    = jx/awt/Main
 InitLib       = wm.jll
 
 [Component Browser]

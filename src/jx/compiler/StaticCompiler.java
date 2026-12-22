@@ -183,6 +183,7 @@ public class StaticCompiler implements ClassFinder {
                         if (name.startsWith("java/applet")) continue;
                         if (name.startsWith("test/portal/perf")) continue;
                         if (name.startsWith("test/memobj")) continue;
+                        if (name.startsWith("SoundPack")) continue;
                         //Msg.verbose("classes", name);
                         try (InputStream is = jar.getInputStream(entry)) {
                             ClassData data = new ClassData(new DataInputStream(is));
