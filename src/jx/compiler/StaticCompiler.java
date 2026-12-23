@@ -217,7 +217,7 @@ public class StaticCompiler implements ClassFinder {
 
 		if (addPredefinedObject && className.equals("java/lang/Object")) continue;
 
-		Msg.verbose("classes", "Add class " + className);
+		//Msg.verbose("classes", "Add class " + className);
 
 		BCClass oldClass = findClass(className);
 		if (oldClass != null)
@@ -233,7 +233,7 @@ public class StaticCompiler implements ClassFinder {
 
 		if (addPredefinedObject && className.equals("java/lang/Object")) continue;
 
-		Msg.verbose("classes", "Add class " + className);
+		//Msg.verbose("classes", "Add class " + className);
 
 		BCClass oldClass = findClass(className);
 		if (oldClass != null) {
@@ -360,7 +360,7 @@ public class StaticCompiler implements ClassFinder {
 
     private void compileToDomain(BCClass aClass) {
 	try {
-	    options.printVerbose("***** Compiling class: " + aClass.getClassName());	    
+	    //options.printVerbose("***** Compiling class: " + aClass.getClassName());	    
 
 	    execEnvNew.setCurrentlyCompiling(aClass);
 
@@ -406,7 +406,7 @@ public class StaticCompiler implements ClassFinder {
 
 		if (!(m instanceof BCMethodWithCode)) continue;
 		BCMethodWithCode method = (BCMethodWithCode)m;
-		options.printVerbose("**  Compiling method " + method.getName());
+		//options.printVerbose("**  Compiling method " + method.getName());
 		
 		jx.compiler.imcode.CodeContainer imCode = new jx.compiler.imcode.CodeContainer(execEnvNew, method, stat);
 		imCode.init();

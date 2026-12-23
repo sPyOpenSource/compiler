@@ -256,8 +256,8 @@ public class CompilerOptions implements CompilerOptionsInterface {
     @Override
     public boolean doVerbose(String kind) {
 	if (doVerbose) return true;
-	if (verboseList!=null) {
-	    for (int i=0;i<verboseList.size();i++) {
+	if (verboseList != null) {
+	    for (int i = 0; i < verboseList.size(); i++) {
 		if (verboseList.get(i).equals(kind)) return true;
 	    }
 	}
@@ -299,7 +299,7 @@ public class CompilerOptions implements CompilerOptionsInterface {
     }
 
     protected void applyToMsg() {
-	int level = Msg.INFO;
+	int level = Msg.WARN;
 	if (doQuiet) level = Msg.WARN;
 	if (debug) level = Msg.DEBUG;
 	else if (doVerbose || verboseList != null) level = Msg.VERBOSE;

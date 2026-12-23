@@ -18,7 +18,7 @@ public final class Msg {
     public static final int VERBOSE = 3;
     public static final int DEBUG   = 4;
 
-    private static volatile int threshold = INFO;
+    private static volatile int threshold = WARN;
     private static List<String> verboseCats;
     private static List<String> debugCats;
     private static volatile long phaseStart = -1L;
