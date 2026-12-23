@@ -6,3 +6,4 @@
 *.table
 /app/MyOS.iso
 /app/isodir/code/uncompressed.zip
+.DS_Store
