@@ -40,8 +40,8 @@ public class CompileNative {
         CompilerOptions opts = getCompilerOptions(null, jlns, null, jlnname, jllname, "JC_CONFIG");
         compile("zero", opts);
         
-	jllname = libdir + "jdk0.jll";
-        jlnname = libdir + "jdk0.jln";
+	jllname = libdir + "jdk.jll";
+        jlnname = libdir + "jdk.jln";
         String[] neededLibs = new String[]{
             "zero"
         };
@@ -49,12 +49,12 @@ public class CompileNative {
             jlns.add(libdir + neededLib + ".jln");
         }
         opts = getCompilerOptions(null, jlns, null, jlnname, jllname, "JC_CONFIG");
-	compile("os", opts);
+	compile("jdk", opts);
         
 	jllname = libdir + "init2.jll";
         jlnname = libdir + "init2.jln";
         neededLibs = new String[]{
-            "zero", "jdk0"
+            "zero", "jdk"
         };
         for (String neededLib : neededLibs) {
             jlns.add(libdir + neededLib + ".jln");
@@ -65,7 +65,7 @@ public class CompileNative {
         jllname = libdir + "wm.jll";
         jlnname = libdir + "wm.jln";
         neededLibs = new String[]{
-            "zero", "jdk0", "init2"
+            "zero", "jdk", "init2"
         };
         for (String neededLib : neededLibs) {
             jlns.add(libdir + neededLib + ".jln");
@@ -123,7 +123,7 @@ public class CompileNative {
                 new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/HCI/dist/testHCI.jar!/").toString(),
                 new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/APP/dist/testOS.jar!/").toString()
             };
-        } else if(path.endsWith("os")){
+        } else if(path.endsWith("jdk")){
             domClasses = new String[]{
                 new URL("jar:https://github.com/sPyOpenSource/os/raw/main/dist/OS.jar!/").toString(),
                 new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/ifOS/dist/ifOS.jar!/").toString(),
@@ -251,7 +251,7 @@ public class CompileNative {
     static void createISO(){
         String file1 = "app/isodir/code/wm.jll";
         String file2 = "app/isodir/code/init2.jll";
-        String file3 = "app/isodir/code/jdk0.jll";
+        String file3 = "app/isodir/code/jdk.jll";
         String file4 = "app/isodir/code/zero.jll";
         String file5 = "app/isodir/code/realmode";
         String file6 = "app/isodir/code/boot.rc";
