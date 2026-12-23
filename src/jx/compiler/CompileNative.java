@@ -93,49 +93,49 @@ public class CompileNative {
 	Msg.debug("native", "Reading domain classes from " + opts.getClassFile());
 
 	String[] domClasses = new String[]{
-            new URL("jar:https://github.com/sPyOpenSource/zero/raw/jar/dist/Zero.jar!/").toString()
+            new URL("jar:https://github.com/sPyOpenSource/zero/raw/master/dist/Zero.jar!/").toString()
         };
         String[] libClasses = new String[0];
         if(path.endsWith("init2")){
             domClasses = new String[]{
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/APP/dist/testOS.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/FS/dist/testFS.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/HCI/dist/testHCI.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/NET/dist/testNET.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/WM/dist/JavaWM.jar!/").toString(),
-                new URL("https://github.com/sPyOpenSource/applications/raw/new-gui/APP/META").toString()
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/APP/dist/testOS.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/FS/dist/testFS.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/HCI/dist/testHCI.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/NET/dist/testNET.jar!/").toString(),
+                new URL("https://github.com/sPyOpenSource/applications/raw/main/APP/META").toString()
             };
             libClasses = new String[]{
-                new URL("jar:https://github.com/sPyOpenSource/zero/raw/jar/dist/Zero.jar!/").toString(), 
-                new URL("jar:https://github.com/sPyOpenSource/os/raw/dev/dist/OS.jar!/").toString(), 
+                new URL("jar:https://github.com/sPyOpenSource/zero/raw/master/dist/Zero.jar!/").toString(), 
+                new URL("jar:https://github.com/sPyOpenSource/os/raw/main/dist/OS.jar!/").toString(), 
                 new URL("jar:https://github.com/sPyOpenSource/AIZero/raw/master/dist/AIZero.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/ifOS/dist/ifOS.jar!/").toString()
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/ifOS/dist/ifOS.jar!/").toString()
             };
         } else if(path.endsWith("wm")){
             domClasses = new String[]{
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/WM/dist/JavaWM.jar!/").toString(),
-                new URL("https://github.com/sPyOpenSource/applications/raw/new-gui/WM/META").toString()
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/WM/dist/JavaWM.jar!/").toString(),
+                new URL("https://github.com/sPyOpenSource/applications/raw/main/WM/META").toString()
             };
             libClasses = new String[]{
-                new URL("jar:https://github.com/sPyOpenSource/zero/raw/jar/dist/Zero.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/os/raw/dev/dist/OS.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/ifOS/dist/ifOS.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/HCI/dist/testHCI.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/new-gui/APP/dist/testOS.jar!/").toString()
+                new URL("jar:https://github.com/sPyOpenSource/AIZero/raw/master/dist/AIZero.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/zero/raw/master/dist/Zero.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/os/raw/main/dist/OS.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/ifOS/dist/ifOS.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/HCI/dist/testHCI.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/APP/dist/testOS.jar!/").toString()
             };
         } else if(path.endsWith("os")){
             domClasses = new String[]{
-                new URL("jar:https://github.com/sPyOpenSource/os/raw/dev/dist/OS.jar!/").toString(),
-                new URL("jar:https://github.com/sPyOpenSource/applications/raw/dev/ifOS/dist/ifOS.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/os/raw/main/dist/OS.jar!/").toString(),
+                new URL("jar:https://github.com/sPyOpenSource/applications/raw/main/ifOS/dist/ifOS.jar!/").toString(),
                 new URL("jar:https://github.com/sPyOpenSource/AIZero/raw/master/dist/AIZero.jar!/").toString(),
-                new URL("https://github.com/sPyOpenSource/os/raw/dev/META").toString()
+                new URL("https://github.com/sPyOpenSource/os/raw/main/META").toString()
             };
             libClasses = new String[]{
-                new URL("jar:https://github.com/sPyOpenSource/zero/raw/jar/dist/Zero.jar!/").toString()
+                new URL("jar:https://github.com/sPyOpenSource/zero/raw/master/dist/Zero.jar!/").toString()
             };
         }
         
-        domClasses = new String[]{
+        /*domClasses = new String[]{
             "../Zero/dist/Zero.jar",
             "../Zero/META"
         };
@@ -210,7 +210,7 @@ public class CompileNative {
                 "nasm.jar",
                 "compiler.jar"
             };
-        }
+        }*/
         
         ExtendedDataInputStream[] tableIn;
         ArrayList links = opts.getLibsLinkerInfo();
