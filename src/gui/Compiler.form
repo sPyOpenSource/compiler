@@ -126,8 +126,6 @@
               <Component id="jScrollPane" min="-2" pref="156" max="-2" attributes="0"/>
               <EmptySpace max="-2" attributes="0"/>
               <Group type="103" groupAlignment="0" max="-2" attributes="0">
-                  <Component id="Open" alignment="0" max="32767" attributes="0"/>
-                  <Component id="Kernel" alignment="0" max="32767" attributes="0"/>
                   <Component id="Compile" alignment="0" max="32767" attributes="0"/>
                   <Component id="Run" alignment="0" max="32767" attributes="0"/>
                   <Component id="logOn" max="32767" attributes="0"/>
@@ -146,10 +144,7 @@
                   <Component id="jScrollPaneLog" max="32767" attributes="0"/>
                   <Component id="jScrollPane" alignment="0" max="32767" attributes="0"/>
                   <Group type="102" alignment="0" attributes="0">
-                      <Component id="Kernel" min="-2" max="-2" attributes="0"/>
-                      <EmptySpace max="-2" attributes="0"/>
-                      <Component id="Open" min="-2" max="-2" attributes="0"/>
-                      <EmptySpace max="-2" attributes="0"/>
+                      <EmptySpace min="-2" pref="58" max="-2" attributes="0"/>
                       <Component id="Compile" min="-2" max="-2" attributes="0"/>
                       <EmptySpace max="-2" attributes="0"/>
                       <Component id="Run" min="-2" max="-2" attributes="0"/>
@@ -178,22 +173,6 @@
       </Properties>
       <Events>
         <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="RunActionPerformed"/>
-      </Events>
-    </Component>
-    <Component class="javax.swing.JButton" name="Kernel">
-      <Properties>
-        <Property name="text" type="java.lang.String" value="Kernel IDE"/>
-      </Properties>
-      <Events>
-        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="KernelActionPerformed"/>
-      </Events>
-    </Component>
-    <Component class="javax.swing.JButton" name="Open">
-      <Properties>
-        <Property name="text" type="java.lang.String" value="NetBeans"/>
-      </Properties>
-      <Events>
-        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="OpenActionPerformed"/>
       </Events>
     </Component>
     <Container class="javax.swing.JScrollPane" name="jScrollPane">

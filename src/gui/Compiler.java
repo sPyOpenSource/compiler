@@ -42,8 +42,6 @@ public class Compiler extends javax.swing.JFrame {
 
         Compile = new javax.swing.JButton();
         Run = new javax.swing.JButton();
-        Kernel = new javax.swing.JButton();
-        Open = new javax.swing.JButton();
         jScrollPane = new javax.swing.JScrollPane();
         projects = new javax.swing.JList<>();
         jScrollPaneLog = new javax.swing.JScrollPane();
@@ -77,20 +75,6 @@ public class Compiler extends javax.swing.JFrame {
         Run.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 RunActionPerformed(evt);
-            }
-        });
-
-        Kernel.setText("Kernel IDE");
-        Kernel.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                KernelActionPerformed(evt);
-            }
-        });
-
-        Open.setText("NetBeans");
-        Open.addActionListener(new java.awt.event.ActionListener() {
-            public void actionPerformed(java.awt.event.ActionEvent evt) {
-                OpenActionPerformed(evt);
             }
         });
 
@@ -187,8 +171,6 @@ public class Compiler extends javax.swing.JFrame {
                 .addComponent(jScrollPane, javax.swing.GroupLayout.PREFERRED_SIZE, 156, javax.swing.GroupLayout.PREFERRED_SIZE)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                    .addComponent(Open, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                    .addComponent(Kernel, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(Compile, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(Run, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(logOn, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
@@ -204,10 +186,7 @@ public class Compiler extends javax.swing.JFrame {
                     .addComponent(jScrollPaneLog)
                     .addComponent(jScrollPane, javax.swing.GroupLayout.Alignment.LEADING)
                     .addGroup(javax.swing.GroupLayout.Alignment.LEADING, layout.createSequentialGroup()
-                        .addComponent(Kernel)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                        .addComponent(Open)
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addGap(58, 58, 58)
                         .addComponent(Compile)
                         .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
                         .addComponent(Run)
@@ -231,9 +210,7 @@ public class Compiler extends javax.swing.JFrame {
         class PrimeThread extends Thread {
             @Override
             public void run() {
-                //String args = "-components COMPONENTS -compdir " + project.getAbsoluteFile().getParent() + "/isodir/code/";
                 try {
-                    //StartBuilder.main(args.split(" "));
                     CompileNative.main(null);
                 } catch (Exception ex) {
                     Logger.getLogger(Compiler.class.getName()).log(Level.SEVERE, null, ex);
@@ -257,22 +234,15 @@ public class Compiler extends javax.swing.JFrame {
                 br = new BufferedReader(new FileReader(project));
                 List<String> liststrings = new ArrayList<>();
                 String st;
-                while ((st = br.readLine()) != null){ 
-                    liststrings.add(st);
+                while ((st = br.readLine()) != null){
+                    if(st.startsWith("name")) continue;
+                    liststrings.add(st.split(":")[0]);
                 }
-                String[] strings = new String[4];
-                    /*for(int i = 0; i < liststrings.size(); i++){
-                        strings[i] = liststrings.get(i);
-                    }*/
-                    strings[0] = "Zero";
-                    strings[1] = "OS";
-                    strings[2] = "testOS";
-                    strings[3] = "AIZero";
                 projects.setModel(new javax.swing.AbstractListModel<String>() {
                     @Override
-                    public int getSize() { return strings.length; }
+                    public int getSize() { return liststrings.size(); }
                     @Override
-                    public String getElementAt(int i) { return strings[i]; }
+                    public String getElementAt(int i) { return liststrings.get(i); }
                 });
             } catch (FileNotFoundException ex) {
                 Logger.getLogger(Compiler.class.getName()).log(Level.SEVERE, null, ex);
@@ -297,31 +267,10 @@ public class Compiler extends javax.swing.JFrame {
             return;
         try {
             Runtime.getRuntime().exec("run.sh");
-            //reader.start();
         } catch (IOException ex) {
             Logger.getLogger(Compiler.class.getName()).log(Level.SEVERE, null, ex);
         }
     }//GEN-LAST:event_RunActionPerformed
-
-    private void OpenActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_OpenActionPerformed
-        if (project == null)
-            return;
-        try {
-            Runtime.getRuntime().exec("flatpak run org.apache.netbeans");
-        } catch (IOException ex) {
-            Logger.getLogger(Compiler.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }//GEN-LAST:event_OpenActionPerformed
-
-    private void KernelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_KernelActionPerformed
-        if (project == null)
-            return;
-        try {
-            Runtime.getRuntime().exec("flatpak run io.atom.Atom");
-        } catch (IOException ex) {
-            Logger.getLogger(Compiler.class.getName()).log(Level.SEVERE, null, ex);
-        }
-    }//GEN-LAST:event_KernelActionPerformed
 
     private void logOnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_logOnActionPerformed
         reader.start();
@@ -359,8 +308,6 @@ public class Compiler extends javax.swing.JFrame {
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton Compile;
-    private javax.swing.JButton Kernel;
-    private javax.swing.JButton Open;
     private javax.swing.JButton Run;
     private javax.swing.JMenuItem aboutMenuItem;
     private javax.swing.JMenuItem contentsMenuItem;
