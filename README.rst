@@ -9,4 +9,4 @@ Run following command to get the source code:
 
 	 git clone https://github.com/sPyOpenSource/compiler.git
 	 
-This is a NetBean project.
+This is a NetBean project. It produces a code.zip file.
