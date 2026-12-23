@@ -135,7 +135,7 @@ public class CompileNative {
             };
         }
         
-        /*domClasses = new String[]{
+        domClasses = new String[]{
             "../Zero/dist/Zero.jar",
             "../Zero/META"
         };
@@ -169,7 +169,7 @@ public class CompileNative {
                 "../test/HCI/dist/testHCI.jar",
                 "../AIZero/dist/AIZero.jar"
             };
-        } else if(path.endsWith("os")){
+        } else if(path.endsWith("jdk")){
             domClasses = new String[]{
                 "../OS/dist/OS.jar",
                 "../test/ifOS/dist/ifOS.jar",
@@ -210,7 +210,7 @@ public class CompileNative {
                 "nasm.jar",
                 "compiler.jar"
             };
-        }*/
+        }
         
         ExtendedDataInputStream[] tableIn;
         ArrayList links = opts.getLibsLinkerInfo();
