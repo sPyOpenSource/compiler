@@ -87,6 +87,13 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     private final int     OBJECT_MAGIC      = 0xbebeceee;
     private final int     classDescOffset   = -4;
 
+    private static final class ExceptionEntry {
+        int type;
+        int bcPosition;
+        UnresolvedJump jump;
+        UnresolvedJump back_jump;
+    }
+
     public BinaryCodeDynamicARM() {
         this(null, null);
     }
@@ -292,12 +299,22 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
         }
     }
 
-    public void call(SymbolTableEntryBase entry) {
-        // BL imm: placeholder via symbol table
+    private void emitBranchPlaceholderWord(int instr, SymbolTableEntryBase entry) {
         realloc(4);
-        entry.initNCIndexRelative(ip, 4, ip + 4);
+        int instrIndex = ip;
+        entry.initNCIndex(instrIndex, 4);
+        entry.makeRelative(instrIndex + 4);
         symbolTable.add(entry);
-        emitWord(0xEB000000);
+        emitWord(instr);
+    }
+
+    private void emitBranchPlaceholder(int cond, SymbolTableEntryBase entry) {
+        emitBranchPlaceholderWord((cond << 28) | 0x0A000000, entry);
+    }
+
+    public void call(SymbolTableEntryBase entry) {
+        // BL with a placeholder offset, resolved via the symbol table
+        emitBranchPlaceholderWord(0xEB000000, entry);
     }
 
     /**
@@ -815,21 +832,13 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     public void je(int rel) { emitBranch(C_EQ, rel); }
 
     public void je(SymbolTableEntryBase entry) {
-	// Emit conditional branch with placeholder offset (0)
-	// Will be resolved later via symbol table
-	realloc(4);
-	entry.initNCIndexRelative(ip, 4, ip + 4);
-	symbolTable.add(entry);
-	emitWord((C_EQ << 28) | 0x0A000000); // B.EQ with 0 offset
+	emitBranchPlaceholder(C_EQ, entry);
     }
 
     public void jne(int rel) { emitBranch(C_NE, rel); }
 
     public void jne(SymbolTableEntryBase entry) {
-	realloc(4);
-	entry.initNCIndexRelative(ip, 4, ip + 4);
-	symbolTable.add(entry);
-	emitWord((C_NE << 28) | 0x0A000000); // B.NE with 0 offset
+	emitBranchPlaceholder(C_NE, entry);
     }
 
     public void jnae(SymbolTableEntryBase entry) {
@@ -838,10 +847,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 
     public void jl(int rel) { emitBranch(C_MI, rel); }
     public void jl(SymbolTableEntryBase entry) {
-	realloc(4);
-	entry.initNCIndexRelative(ip, 4, ip + 4);
-	symbolTable.add(entry);
-	emitWord((C_MI << 28) | 0x0A000000); // B.MI with 0 offset
+	emitBranchPlaceholder(C_MI, entry);
     }
 
     public void jge(SymbolTableEntryBase entry) {
@@ -863,10 +869,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 
     public void jae(SymbolTableEntryBase entry) {
 	// C_HS = 0x2 (unsigned >=)
-	realloc(4);
-	entry.initNCIndexRelative(ip, 4, ip + 4);
-	symbolTable.add(entry);
-	emitWord((C_HS << 28) | 0x0A000000);
+	emitBranchPlaceholder(C_HS, entry);
     }
 
     public void js(int rel) { emitBranch(C_MI, rel); }
@@ -883,7 +886,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     }
 
     public void b(SymbolTableEntryBase entry) {
-        throw new UnsupportedOperationException("Not supported yet.");
+        emitBranchPlaceholder(C_AL, entry);
     }
 
     public void b(Reg index,SymbolTableEntryBase[] tables) {
@@ -1260,6 +1263,56 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
         dpr(C_AL, DP_MOV, false, REG_SP, 0, REG_FP);
         // POP {FP, PC}
         emitWord(0xE8BD0000 | (1 << REG_FP) | (1 << REG_PC));
+        codeExceptionCalls();
+    }
+
+    private void codeExceptionCalls() throws CompileException {
+        if (exceptionStore.isEmpty()) return;
+        if (container != null) {
+            container.getStatisticInfo().exception_calls(exceptionStore.size());
+        }
+        for (Object o : exceptionStore) {
+            ExceptionEntry entry = (ExceptionEntry)o;
+            addJumpTarget(entry.jump);
+            this.startBC(entry.bcPosition);
+            switch (entry.type) {
+                case -5: // THROW_StackOverflowError
+                    this.call(new VMSupportSTEntry("vm_stackoverflow"));
+                    if (entry.back_jump != null) b(entry.back_jump);
+                    break;
+                case -10: // THROW_ArrayIndexOutOfBounds
+                    this.call(new VMSupportSTEntry("vm_arrindex"));
+                    break;
+                case -2: // THROW_NullPointerException
+                    this.call(new VMSupportSTEntry("vm_nullchk"));
+                    break;
+                case -6: // THROW_ArithmeticException
+                    this.call(new VMSupportSTEntry("vm_arith"));
+                    break;
+                default:
+                    emitLoadInt(Reg.eax, entry.type);
+                    this.push(Reg.eax);
+                    this.call(new ExceptionHandlerSTEntry());
+                    break;
+            }
+            this.endBC();
+        }
+        exceptionStore.clear();
+    }
+
+    private void emitLoadInt(Reg reg, int value) {
+        int sh = rotImm8(value);
+        if (sh >= 0) {
+            dpi(C_AL, DP_MOV, false, reg.value, 0, sh);
+            return;
+        }
+        sh = rotImm8(~value);
+        if (sh >= 0) {
+            dpi(C_AL, DP_MVN, false, reg.value, 0, sh);
+            return;
+        }
+        throw new UnsupportedOperationException("ARM constant not encodable: 0x"
+                                                + Integer.toHexString(value));
     }
 
     @Override
@@ -1716,12 +1769,31 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     private int getFieldOffset(FieldRefCPEntry fieldRefCPEntry) throws CompileException {
 	String className = fieldRefCPEntry.getClassName();
 	BCClass aClass = classStore.findClass(className);
+	if (aClass == null) {
+	    throw new CompileException("Cannot find class " + className);
+	}
+	BCClassInfo info = aClass.getInfo();
+	int offset = info.objectLayout.getFieldOffset(fieldRefCPEntry.getMemberName());
+	if (offset == -1) {
+	    throw new CompileException("Cannot find field " + fieldRefCPEntry.getMemberName() + " in class " + className);
+	}
+	// objectLayout offsets are in words; skip the object header word
+	return (1 + offset) * 4;
+    }
+
+    private int getStaticFieldOffset(FieldRefCPEntry fieldRefCPEntry) throws CompileException {
+	String className = fieldRefCPEntry.getClassName();
+	BCClass aClass = classStore.findClass(className);
+	if (aClass == null) {
+	    throw new CompileException("Cannot find class " + className);
+	}
 	BCClassInfo info = aClass.getInfo();
 	int offset = info.classLayout.getFieldOffset(fieldRefCPEntry.getMemberName());
 	if (offset == -1) {
 	    throw new CompileException("Cannot find field " + fieldRefCPEntry.getMemberName() + " in class " + className);
 	}
-	return offset;
+	// classLayout offsets are in words; convert to a byte offset
+	return offset * 4;
     }
 
     @Override
@@ -1735,12 +1807,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     @Override
     public void codeGetStaticField(IMNode node, FieldRefCPEntry fieldRefCpEntry, Reg result, int bcPosition) throws CompileException {
 	String className = fieldRefCpEntry.getClassName();
-	BCClass aClass = classStore.findClass(className);
-	BCClassInfo info = aClass.getInfo();
-	int offset = info.classLayout.getFieldOffset(fieldRefCpEntry.getMemberName());
-	if (offset == -1) {
-	    throw new CompileException("Cannot find field " + fieldRefCpEntry.getMemberName() + " in class " + className);
-	}
+	int offset = getStaticFieldOffset(fieldRefCpEntry);
 	Reg addr = regs.chooseIntRegister(result);
 	// Get static field address: call VM_GETSTATICS_ADDR2
 	regs.saveIntRegister();
@@ -1752,15 +1819,18 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 	// LEA addr, [eax + offset]
 	// MOV addr, eax; ADD addr, #offset
 	this.mov(addr, Reg.eax);
-	int sh = rotImm8(offset);
-	if (sh >= 0) {
-	    dpi(C_AL, DP_ADD, false, addr.value, addr.value, sh);
-	} else {
-	    this.add(new StaticFieldSTEntry(className, StaticFieldSTEntry.TOTAL_OFFSET, offset), addr);
-	}
+	emitAddInt(addr, offset);
 	regs.allocIntRegister(result, node.getDatatype());
 	emitLDR(C_AL, result.value, addr.value, 0);
 	regs.freeIntRegister(addr);
+    }
+
+    private void emitAddInt(Reg reg, int value) throws CompileException {
+        int sh = rotImm8(value);
+        if (sh < 0) {
+            throw new CompileException("ARM add immediate not encodable: " + value);
+        }
+        dpi(C_AL, DP_ADD, false, reg.value, reg.value, sh);
     }
 
     @Override
@@ -1774,12 +1844,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     @Override
     public void codePutStaticField(IMNode node, FieldRefCPEntry fieldRefCpEntry, Reg value, int bcPosition) throws CompileException {
 	String className = fieldRefCpEntry.getClassName();
-	BCClass aClass = classStore.findClass(className);
-	BCClassInfo info = aClass.getInfo();
-	int offset = info.classLayout.getFieldOffset(fieldRefCpEntry.getMemberName());
-	if (offset == -1) {
-	    throw new CompileException("Cannot find field " + fieldRefCpEntry.getMemberName() + " in class " + className);
-	}
+	int offset = getStaticFieldOffset(fieldRefCpEntry);
 	Reg addr = regs.chooseIntRegister(value);
 	regs.saveIntRegister();
 	int foff = frame.start();
@@ -1788,10 +1853,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 	frame.cleanup(foff);
 	regs.allocIntRegister(addr, node.getDatatype());
 	this.mov(addr, Reg.eax);
-	int sh = rotImm8(offset);
-	if (sh >= 0) {
-	    dpi(C_AL, DP_ADD, false, addr.value, addr.value, sh);
-	}
+	emitAddInt(addr, offset);
 	regs.readIntRegister(value);
 	emitSTR(C_AL, value.value, addr.value, 0);
 	regs.freeIntRegister(addr);
@@ -1809,12 +1871,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     @Override
     public void codeGetStaticFieldLong(IMNode node, FieldRefCPEntry fieldRefCpEntry, Reg64 result, int bcPosition) throws CompileException {
 	String className = fieldRefCpEntry.getClassName();
-	BCClass aClass = classStore.findClass(className);
-	BCClassInfo info = aClass.getInfo();
-	int offset = info.classLayout.getFieldOffset(fieldRefCpEntry.getMemberName());
-	if (offset == -1) {
-	    throw new CompileException("Cannot find field " + fieldRefCpEntry.getMemberName() + " in class " + className);
-	}
+	int offset = getStaticFieldOffset(fieldRefCpEntry);
 	Reg addr = regs.chooseIntRegister(result.low, result.high);
 	regs.saveIntRegister();
 	int foff = frame.start();
@@ -1823,10 +1880,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 	frame.cleanup(foff);
 	regs.allocIntRegister(addr, node.getDatatype());
 	this.mov(addr, Reg.eax);
-	int sh = rotImm8(offset);
-	if (sh >= 0) {
-	    dpi(C_AL, DP_ADD, false, addr.value, addr.value, sh);
-	}
+	emitAddInt(addr, offset);
 	regs.allocLongRegister(result);
 	emitLDR(C_AL, result.low.value, addr.value, 0);
 	emitLDR(C_AL, result.high.value, addr.value, 4);
@@ -1855,12 +1909,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
     @Override
     public void codePutStaticFieldLong(IMNode node, FieldRefCPEntry fieldRefCpEntry, Reg64 value, int bcPosition) throws CompileException {
 	String className = fieldRefCpEntry.getClassName();
-	BCClass aClass = classStore.findClass(className);
-	BCClassInfo info = aClass.getInfo();
-	int offset = info.classLayout.getFieldOffset(fieldRefCpEntry.getMemberName());
-	if (offset == -1) {
-	    throw new CompileException("Cannot find field " + fieldRefCpEntry.getMemberName() + " in class " + className);
-	}
+	int offset = getStaticFieldOffset(fieldRefCpEntry);
 	Reg addr = regs.chooseIntRegister(value.high, value.low);
 	regs.saveIntRegister();
 	int foff = frame.start();
@@ -1869,10 +1918,7 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 	frame.cleanup(foff);
 	regs.allocIntRegister(addr, node.getDatatype());
 	this.mov(addr, Reg.eax);
-	int sh = rotImm8(offset);
-	if (sh >= 0) {
-	    dpi(C_AL, DP_ADD, false, addr.value, addr.value, sh);
-	}
+	emitAddInt(addr, offset);
 	regs.readLongRegister(value);
 	emitSTR(C_AL, value.low.value, addr.value, 0);
 	emitSTR(C_AL, value.high.value, addr.value, 4);
@@ -2217,15 +2263,18 @@ public final class BinaryCodeDynamicARM extends ARM7 implements ExecEnvironmentI
 
     @Override
     public UnresolvedJump createExceptionCall(int exception, int bcPosition) {
-	return createExceptionCall(exception, bcPosition, new UnresolvedJump());
+	return createExceptionCall(exception, bcPosition, null);
     }
     
-    public UnresolvedJump createExceptionCall(int exception, int bcPosition, UnresolvedJump jump) {
-	// Generate exception call code
-	// Push exception code
-	// Call exception handler
-	// This is a simplified version
-	jump.setJump(ip, ip + 4);
-	return jump;
+    public UnresolvedJump createExceptionCall(int exception, int bcPosition, UnresolvedJump back) {
+	// Register an exception stub; it is emitted after the method's epilog
+	// and the caller's conditional branch is patched to it.
+	ExceptionEntry entry = new ExceptionEntry();
+	entry.type = exception;
+	entry.bcPosition = bcPosition;
+	entry.jump = new UnresolvedJump();
+	entry.back_jump = back;
+	exceptionStore.add(entry);
+	return entry.jump;
     }
 }

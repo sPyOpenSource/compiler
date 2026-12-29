@@ -17,8 +17,8 @@ public class UnresolvedJump extends InternalAddrSTEntry {
     }
   
     public void setJump(int nextInstrNCIndex, int immediateNCIndex) {
-        //Debug.throwError("SETJUMP");
-        initNCIndexRelative(immediateNCIndex, 4, nextInstrNCIndex); 
+        initNCIndex(immediateNCIndex, 4);
+        makeRelative(nextInstrNCIndex);
     }
 
     @Override
