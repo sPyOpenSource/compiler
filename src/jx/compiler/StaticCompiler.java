@@ -80,7 +80,7 @@ public class StaticCompiler implements ClassFinder {
 
         switch (options.codeType()) {
             case "arm":
-                this.execEnvNew = new BinaryCodeDynamicARM();
+                this.execEnvNew = new BinaryCodeDynamicARM(this, options);
                 break;
             case "riscv":
                 this.execEnvNew = new BinaryCodeDynamicRiscV();

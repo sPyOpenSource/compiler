@@ -70,22 +70,22 @@ public class StartBuilder {
 
 	String[] compdirs = MetaInfo.split(componentsDir, ':');
 
-        MetaInfo zero = new MetaInfo("https://github.com/sPyOpenSource/zero/raw/jar/META");
+        MetaInfo zero = new MetaInfo("https://github.com/sPyOpenSource/zero/raw/main/META");
         zero.setNeededLibs(new ArrayList());
         metas.add(zero);
         
-        MetaInfo jdk0 = new MetaInfo("https://github.com/sPyOpenSource/os/raw/master/META");
+        MetaInfo jdk = new MetaInfo("https://github.com/sPyOpenSource/os/raw/master/META");
 
         ArrayList allLibs2 = new ArrayList();
         allLibs2.add("zero");
-        jdk0.setNeededLibs(allLibs2);
-        metas.add(jdk0);
+        jdk.setNeededLibs(allLibs2);
+        metas.add(jdk);
 
         MetaInfo ai = new MetaInfo("https://github.com/sPyOpenSource/AIZero/raw/master/META");
 
         ArrayList allLibs3 = new ArrayList();
         allLibs3.add("zero");
-        allLibs3.add("jdk0");
+        allLibs3.add("jdk");
         ai.setNeededLibs(allLibs3);
         metas.add(ai);
 
@@ -93,7 +93,7 @@ public class StartBuilder {
 
         ArrayList allLibs = new ArrayList();
         allLibs.add("zero");
-        allLibs.add("jdk0");
+        allLibs.add("jdk");
         allLibs.add("ai");
         meta.setNeededLibs(allLibs);
         metas.add(meta);

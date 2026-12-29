@@ -127,10 +127,10 @@ public class CodeContainer implements NativeCodeContainer {
     }
 
     public void init() throws CompileException {
-    regs = new RegManager();
-    regs.init(this);
-    epilog = new IMBasicBlock(this, true);
-    readBCInstruction(method.getBytecodeStream());
+        regs = new RegManager();
+        regs.init(this);
+        epilog = new IMBasicBlock(this, true);
+        readBCInstruction(method.getBytecodeStream());
     }
 
     public BCMethod getBCMethod() {
