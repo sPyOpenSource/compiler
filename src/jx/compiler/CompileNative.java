@@ -38,7 +38,7 @@ public class CompileNative {
 	String jlnname = libdir + "zero.jln";
         
         CompilerOptions opts = getCompilerOptions(null, jlns, null, jlnname, jllname, "JC_CONFIG");
-        opts.setCodeType("arm");
+        //opts.setCodeType("arm");
         compile("zero", opts);
         
 	jllname = libdir + "jdk.jll";
